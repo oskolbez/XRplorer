@@ -1,0 +1,10 @@
+[package]
+name = "rx-preview"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+serde.workspace = true
+tiny_http.workspace = true
+zip.workspace = true
+mime_guess.workspace = true

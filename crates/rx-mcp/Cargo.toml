@@ -1,0 +1,11 @@
+[package]
+name = "rx-mcp"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "rx-mcp"
+path = "src/main.rs"
+
+[dependencies]
+serde_json.workspace = true

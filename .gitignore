@@ -1,0 +1,34 @@
+# Build output
+/target/
+*.exe
+*.dll
+*.pdb
+
+# Local user data (portable mode / session state must never be committed)
+Data/
+portable.txt
+session.json
+session.json.bak
+undo.json
+filemeta.json
+ui-errors.log
+crash-*.log
+*.log
+.env
+.env.*
+!.env.example
+*.local
+
+# WebView2 profile (created next to the executable at runtime)
+*.exe.WebView2/
+
+# Frontend scratch
+/ui/node_modules/
+/ui/dist/
+
+# OS/editor noise
+.DS_Store
+Thumbs.db
+*.dSYM
+.idea/
+.vscode/

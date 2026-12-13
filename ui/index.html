@@ -1,0 +1,1076 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>XRplorer</title>
+  <link rel="stylesheet" href="rx://localhost/styles.css" />
+</head>
+<body>
+  <!-- Monochrome icon sprite (stroke = currentColor, native-explorer look) -->
+  <svg id="icon-sprite" width="0" height="0" aria-hidden="true">
+    <symbol id="i-back" viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></symbol>
+    <symbol id="i-forward" viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></symbol>
+    <symbol id="i-up" viewBox="0 0 16 16"><path d="M8 13V3M4 7l4-4 4 4"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.5M13 3v4H9"/></symbol>
+    <symbol id="i-new-folder" viewBox="0 0 16 16"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3L8 5h4.5A1.5 1.5 0 0 1 14 6.5v5A1.5 1.5 0 0 1 12.5 13h-9A1.5 1.5 0 0 1 2 11.5v-7Z"/><path d="M8 7.5v3.5M6.25 9.25h3.5"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 16 16"><rect x="5" y="5" width="8.5" height="9" rx="1"/><path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v7A1.5 1.5 0 0 0 3.5 12H5"/></symbol>
+    <symbol id="i-cut" viewBox="0 0 16 16"><circle cx="4" cy="4" r="1.8"/><circle cx="4" cy="12" r="1.8"/><path d="m5.4 5.2 9 6.3M5.4 10.8l9-6.3"/></symbol>
+    <symbol id="i-copy-pane" viewBox="0 0 16 16"><rect x="1.5" y="4" width="5.5" height="8" rx="1"/><rect x="9" y="4" width="5.5" height="8" rx="1"/><path d="m4.6 8h6.8M9.6 6.2 11.4 8l-1.8 1.8"/></symbol>
+    <symbol id="i-move-pane" viewBox="0 0 16 16"><path d="M1.5 4.5A1.5 1.5 0 0 1 3 3h3l1.5 2H13a1.5 1.5 0 0 1 1.5 1.5V12a1.5 1.5 0 0 1-1.5 1.5H3A1.5 1.5 0 0 1 1.5 12V4.5Z"/><path d="m5 8.3h5.5M8.9 6.5l1.9 1.8-1.9 1.8"/></symbol>
+    <symbol id="i-findpanel" viewBox="0 0 16 16"><rect x="2" y="2.5" width="8.5" height="11" rx="1"/><path d="M4.5 6h4M4.5 8.5h2.5"/><circle cx="11" cy="11" r="2.6"/><path d="m12.9 12.9 2 2"/></symbol>
+    <symbol id="i-rename" viewBox="0 0 16 16"><path d="m10.5 2.5 3 3L6 13H3v-3l7.5-7.5Z"/><path d="m9 4 3 3"/></symbol>
+    <symbol id="i-delete" viewBox="0 0 16 16"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5 5 13h6l.5-8.5M6.5 7v3.5M9.5 7v3.5"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 16 16"><path d="M5 3 2 6l3 3"/><path d="M2 6h7a4.5 4.5 0 0 1 0 9H6"/></symbol>
+    <symbol id="i-redo" viewBox="0 0 16 16"><path d="m11 3 3 3-3 3"/><path d="M14 6H7a4.5 4.5 0 0 0 0 9h3"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx=".8"/><rect x="9" y="2.5" width="4.5" height="4.5" rx=".8"/><rect x="2.5" y="9" width="4.5" height="4.5" rx=".8"/><rect x="9" y="9" width="4.5" height="4.5" rx=".8"/></symbol>
+    <symbol id="i-list" viewBox="0 0 16 16"><path d="M3 4h10M3 8h10M3 12h10"/></symbol>
+    <symbol id="i-split" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1"/><path d="M8 3v10"/></symbol>
+    <symbol id="i-preview" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1"/><path d="M10 3v10"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 16 16"><path d="M1.5 8S4 4 8 4s6.5 4 6.5 4S12 12 8 12 1.5 8 1.5 8Z"/><circle cx="8" cy="8" r="2"/></symbol>
+    <symbol id="i-ai" viewBox="0 0 16 16"><path d="M8 1.5 9.4 6l4.6 1.5L9.4 9 8 13.5 6.6 9 2 7.5 6.6 6 8 1.5Z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="m10.2 10.2 3.3 3.3"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 16 16"><rect x="3.5" y="7" width="9" height="6.5" rx="1"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></symbol>
+    <symbol id="i-file" viewBox="0 0 16 16"><path d="M4 2h5l3 3v9H4V2Z"/><path d="M9 2v3h3"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 16 16"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3L8 5h4.5A1.5 1.5 0 0 1 14 6.5v5A1.5 1.5 0 0 1 12.5 13h-9A1.5 1.5 0 0 1 2 11.5v-7Z"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2M3.6 3.6l1.4 1.4M11 11l1.4 1.4M12.4 3.6 11 5M5 11l-1.4 1.4"/></symbol>
+    <symbol id="i-home" viewBox="0 0 16 16"><path d="M2.5 7 8 2.5 13.5 7v6.5h-11V7Z"/><path d="M6 13.5V9h4v4.5"/></symbol>
+    <symbol id="i-desktop" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="8" rx="1"/><path d="M6 14h4M8 11v3"/></symbol>
+    <symbol id="i-download" viewBox="0 0 16 16"><path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/></symbol>
+    <symbol id="i-image" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1"/><circle cx="5.5" cy="6" r="1.2"/><path d="m3 12 3.5-3.5 2.5 2.5 2-2L14 12"/></symbol>
+    <symbol id="i-music" viewBox="0 0 16 16"><path d="M6 12V4l6-1.5V10"/><circle cx="4.5" cy="12" r="1.6"/><circle cx="10.5" cy="10" r="1.6"/></symbol>
+    <symbol id="i-video" viewBox="0 0 16 16"><rect x="2" y="3.5" width="12" height="9" rx="1"/><path d="m6.5 6 3.5 2-3.5 2V6Z"/></symbol>
+    <symbol id="i-star" viewBox="0 0 16 16"><path d="m8 2 1.8 3.8 4.2.6-3 3 .7 4.2L8 11.6l-3.7 2 .7-4.2-3-3 4.2-.6L8 2Z"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 4.8V8l2.2 1.5"/></symbol>
+    <symbol id="i-search-plus" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="m10.2 10.2 3.3 3.3M7 5v4M5 7h4"/></symbol>
+<symbol id="i-search-content" viewBox="0 0 16 16"><path d="M3 2h6l3 3v3.5"/><path d="M3 2v12h5"/><circle cx="10.5" cy="10.5" r="2.8"/><path d="m12.6 12.6 2 2"/></symbol>
+<symbol id="i-sync" viewBox="0 0 16 16"><path d="M2 6h10l-2.6-2.6M14 10H4l2.6 2.6"/></symbol>
+<symbol id="i-mini-tree" viewBox="0 0 16 16"><path d="M3 1.5v12M3 4.5h5v4M3 11h5v3M8 4.5h5v4"/></symbol>
+<symbol id="i-branch" viewBox="0 0 16 16"><path d="M4 2v4a2 2 0 0 0 2 2h6M4 14v-4a2 2 0 0 1 2-2h6M12 2v12"/></symbol>
+<symbol id="i-stack" viewBox="0 0 16 16"><path d="M8 2 2 5l6 3 6-3-6-3Z"/><path d="m2 8 6 3 6-3"/><path d="m2 11 6 3 6-3"/></symbol>
+  <symbol id="i-paste" viewBox="0 0 16 16"><rect x="3.5" y="4.5" width="9" height="10" rx="1"/><path d="M6 4.5V4A1.5 1.5 0 0 1 7.5 2.5h1A1.5 1.5 0 0 1 10 4v.5M6 8.5h4M6 11h3"/></symbol>
+  <symbol id="i-recent" viewBox="0 0 16 16"><circle cx="8" cy="8" r="4"/><circle cx="8" cy="8" r="1.2"/><path d="M8 1.5v3M8 11.5v3M1.5 8h3M11.5 8h3"/></symbol>
+  <symbol id="i-openwith" viewBox="0 0 16 16"><rect x="2" y="3" width="10" height="10" rx="1"/><path d="M7.5 9.5 13 4M9.2 3.5H13v3.7"/></symbol>
+  <symbol id="i-checkbox" viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="m5 8.5 2 2 4-4.5"/></symbol>
+  <symbol id="i-trace" viewBox="0 0 16 16"><path d="M3 13V3m0 6h4m-4 4h7"/><circle cx="12.5" cy="4.5" r="1.8"/></symbol>
+  <symbol id="i-foldersize" viewBox="0 0 16 16"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3L8 5h4.5A1.5 1.5 0 0 1 14 6.5v5A1.5 1.5 0 0 1 12.5 13h-9A1.5 1.5 0 0 1 2 11.5v-7Z"/><path d="M5.5 10.5h5M5.5 8h5" stroke-width="0.8"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></symbol>
+  </svg>
+  <div id="app">
+    <!-- Top Menu Bar -->
+    <div id="menubar">
+      <span class="menu-item" data-menu="file" role="menuitem" tabindex="0">File</span>
+      <span class="menu-item" data-menu="edit" role="menuitem" tabindex="0">Edit</span>
+      <span class="menu-item" data-menu="view" role="menuitem" tabindex="0">View</span>
+      <span class="menu-item" data-menu="go" role="menuitem" tabindex="0">Go</span>
+      <span class="menu-item" data-menu="panes" role="menuitem" tabindex="0">Panes</span>
+      <span class="menu-item" data-menu="tools" role="menuitem" tabindex="0">Tools</span>
+      <span class="menu-item" data-menu="agent" role="menuitem" tabindex="0">Agent</span>
+      <span class="menu-item" data-menu="help" role="menuitem" tabindex="0">Help</span>
+    </div>
+
+    <!-- Icon Toolbar -->
+    <div id="toolbar">
+      <button id="btn-back" aria-label="Назад (Alt+Left)" title="Назад (Alt+Left)"><svg class="icon"><use href="#i-back"/></svg></button>
+      <button id="btn-forward" aria-label="Вперёд (Alt+Right)" title="Вперёд (Alt+Right)"><svg class="icon"><use href="#i-forward"/></svg></button>
+      <button id="btn-up" aria-label="Вверх (Backspace)" title="Вверх (Backspace)"><svg class="icon"><use href="#i-up"/></svg></button>
+      <button id="btn-recent-locations" aria-label="Недавние места" title="Недавние места"><svg class="icon"><use href="#i-recent"/></svg></button>
+      <button id="btn-refresh" aria-label="Обновить (F5)" title="Обновить (F5)"><svg class="icon"><use href="#i-refresh"/></svg></button>
+      <div class="sep"></div>
+      <button id="btn-new-folder" aria-label="Новая папка (F7)" title="Новая папка (F7)"><svg class="icon"><use href="#i-new-folder"/></svg></button>
+      <button id="btn-copy" aria-label="Копировать в другую панель (Ctrl+F5)" title="Копировать в другую панель (Ctrl+F5)"><svg class="icon"><use href="#i-copy-pane"/></svg></button>
+      <button id="btn-move" aria-label="Переместить в другую панель (F6)" title="Переместить в другую панель (F6)"><svg class="icon"><use href="#i-move-pane"/></svg></button>
+      <button id="btn-rename" aria-label="Переименовать (F2)" title="Переименовать (F2)"><svg class="icon"><use href="#i-rename"/></svg></button>
+      <button id="btn-copy-clip" aria-label="Копировать (Ctrl+C)" title="Копировать (Ctrl+C)"><svg class="icon"><use href="#i-copy"/></svg></button>
+      <button id="btn-cut-clip" aria-label="Вырезать (Ctrl+X)" title="Вырезать (Ctrl+X)"><svg class="icon"><use href="#i-cut"/></svg></button>
+      <button id="btn-paste-clip" aria-label="Вставить (Ctrl+V)" title="Вставить (Ctrl+V)"><svg class="icon"><use href="#i-paste"/></svg></button>
+      <button id="btn-delete" aria-label="Удалить в корзину (Del)" title="Удалить в корзину (Del)"><svg class="icon"><use href="#i-delete"/></svg></button>
+      <button id="btn-open-with" aria-label="Открыть с помощью (Ctrl+Alt+Enter)" title="Открыть с помощью (Ctrl+Alt+Enter)"><svg class="icon"><use href="#i-openwith"/></svg></button>
+      <button id="btn-undo" aria-label="Отменить (Ctrl+Z)" title="Отменить (Ctrl+Z)"><svg class="icon"><use href="#i-undo"/></svg></button>
+      <button id="btn-redo" aria-label="Повторить (Ctrl+Y)" title="Повторить (Ctrl+Y)"><svg class="icon"><use href="#i-redo"/></svg></button>
+      <div class="sep"></div>
+      <button id="btn-view-thumbs" class="active" aria-label="Миниатюры" title="Миниатюры"><svg class="icon"><use href="#i-image"/></svg></button>
+      <button id="btn-view-details" aria-label="Таблица" title="Таблица"><svg class="icon"><use href="#i-list"/></svg></button>
+      <button id="btn-views" aria-label="Виды" title="Виды"><svg class="icon"><use href="#i-grid"/></svg><span class="views-caret">▾</span></button>
+      <input id="zoom-slider" type="range" min="105" max="280" value="185" title="Масштаб миниатюр (Ctrl+Колесо)" />
+      <div class="sep"></div>
+      <button id="btn-split" class="active" aria-label="Две панели (F10)" title="Две панели (F10)"><svg class="icon"><use href="#i-split"/></svg></button>
+      <button id="btn-sync-panes" aria-label="Синхронизация панелей: показать различия" title="Синхронизация панелей: показать различия"><svg class="icon"><use href="#i-sync"/></svg></button>
+      <button id="btn-preview-toggle" class="active" aria-label="Панель предпросмотра (F11)" title="Панель предпросмотра (F11)"><svg class="icon"><use href="#i-preview"/></svg></button>
+      <button id="btn-hidden" aria-label="Скрытые файлы (Ctrl+H)" title="Скрытые файлы (Ctrl+H)"><svg class="icon"><use href="#i-eye"/></svg></button>
+      <button id="btn-tree-tracing" class="active" aria-label="Отслеживание пути в дереве" title="Отслеживание пути в дереве"><svg class="icon"><use href="#i-trace"/></svg></button>
+      <button id="btn-checkbox-selection" aria-label="Выделение чекбоксами" title="Выделение чекбоксами"><svg class="icon"><use href="#i-checkbox"/></svg></button>
+      <button id="btn-folder-sizes" class="active" aria-label="Размеры папок" title="Размеры папок"><svg class="icon"><use href="#i-foldersize"/></svg></button>
+      <button id="btn-find-panel" aria-label="Панель поиска файлов" title="Панель поиска файлов"><svg class="icon"><use href="#i-findpanel"/></svg></button>
+      <div class="sep"></div>
+      <button id="btn-drop-stack" aria-label="Drop Stack: временный стек файлов (перетащите файлы на кнопку или Shift+ПКМ → Добавить в стек)" title="Drop Stack: временный стек файлов (перетащите файлы на кнопку или Shift+ПКМ → Добавить в стек)"><svg class="icon"><use href="#i-stack"/></svg><span id="drop-stack-count" class="hidden">0</span></button>
+      <button id="btn-ai-toggle" aria-label="AI-ассистент (Ctrl+Space)" title="AI-ассистент (Ctrl+Space)"><svg class="icon"><use href="#i-ai"/></svg>AI</button>
+      <button id="btn-settings" aria-label="Настройки" title="Настройки"><svg class="icon"><use href="#i-gear"/></svg></button>
+      <span id="custom-toolbar"></span>
+    </div>
+
+    <!-- Address & Filter Bar -->
+    <div id="addressbar">
+      <input id="address-input" class="address-input" type="text" spellcheck="false" placeholder="Путь..." />
+      <button id="btn-go-dropdown" title="Перейти: быстрые папки и диски" aria-label="Меню перехода"><svg class="icon"><use href="#i-chevron"/></svg></button>
+      <div id="address-suggestions" class="address-suggestions hidden"></div>
+      <div id="filter-wrap">
+        <span class="filter-icon"><svg class="icon"><use href="#i-search"/></svg></span>
+        <input id="filter-input" type="text" spellcheck="false" placeholder="Фильтр (glob / re:regex / tag:имя / color:red / size:&gt;1MB / date:today / !исключение)..." />
+        <button id="btn-search-content" aria-label="Поиск по содержимому файлов" title="Поиск по содержимому файлов"><svg class="icon"><use href="#i-search-content"/></svg></button>
+        <button id="btn-search-case" aria-label="Учитывать регистр" title="Учитывать регистр">Aa</button>
+        <button id="btn-filter-history" aria-label="История фильтра (Alt+↓)" title="История фильтра (Alt+↓)">▾</button>
+        <button id="btn-branch-view" aria-label="Ветка: все файлы из подпапок" title="Ветка: все файлы из подпапок"><svg class="icon"><use href="#i-branch"/></svg></button>
+        <button id="btn-search-subfolders" aria-label="Искать в подпапках (рекурсивно)" title="Искать в подпапках (рекурсивно)"><svg class="icon"><use href="#i-search-plus"/></svg></button>
+        <button id="btn-filter-clear" aria-label="Очистить фильтр" title="Очистить фильтр">×</button>
+      </div>
+    </div>
+
+    <!-- Main 3-Pane Workspace -->
+    <div id="workspace">
+      <!-- Left: Folder Tree -->
+      <aside id="tree-pane">
+        <div class="pane-caption"><span>Дерево папок</span><button id="btn-mini-tree" aria-label="Мини-дерево: только текущая ветка" title="Мини-дерево: только текущая ветка"><svg class="icon"><use href="#i-mini-tree"/></svg></button><button id="btn-tree-refresh" aria-label="Обновить дерево" title="Обновить дерево">⟳</button></div>
+        <div id="tree-filter-wrap"><input id="tree-filter" type="text" spellcheck="false" placeholder="Фильтр дерева..." /></div>
+        <div id="tree-root"></div>
+      </aside>
+      <div class="splitter" id="splitter-tree"></div>
+
+      <!-- Center: Dual File Panes -->
+      <main id="center-panes">
+        <section class="file-pane active" id="pane-left" data-pane="left">
+          <div class="tab-bar" id="tabs-left"></div>
+          <div class="pane-path-bar" id="pathbar-left">
+            <div class="crumbs" id="breadcrumbs-left"></div>
+            <span class="archive-path-label hidden" id="archive-path-left"></span>
+          </div>
+          <div class="file-view" id="view-left" tabindex="0"></div>
+        </section>
+
+        <div class="splitter" id="splitter-panes"></div>
+
+        <section class="file-pane" id="pane-right" data-pane="right">
+          <div class="tab-bar" id="tabs-right"></div>
+          <div class="pane-path-bar" id="pathbar-right">
+            <div class="crumbs" id="breadcrumbs-right"></div>
+            <span class="archive-path-label hidden" id="archive-path-right"></span>
+          </div>
+          <div class="file-view" id="view-right" tabindex="0"></div>
+        </section>
+      </main>
+
+      <div class="splitter" id="splitter-preview"></div>
+
+      <!-- Right: Preview Panel -->
+      <aside id="preview-pane">
+        <div class="pane-caption" id="preview-caption">
+          <button id="preview-tab-preview" class="preview-tab active">Просмотр</button>
+          <button id="preview-tab-props" class="preview-tab">Свойства</button>
+          <span class="hint">Зажмите ЛКМ для полного экрана</span>
+        </div>
+        <div id="preview-content">
+          <div class="preview-empty">Выберите файл</div>
+        </div>
+        <div id="preview-meta"></div>
+      </aside>
+    </div>
+
+    <!-- Find Files panel (XYplorer-style bottom dock) -->
+    <div id="find-panel" class="hidden">
+      <div class="find-panel-head">
+        <div class="find-tabs">
+          <button class="find-tab active" data-findtab="name">Имя и расположение</button>
+          <button class="find-tab" data-findtab="size">Размер</button>
+          <button class="find-tab" data-findtab="date">Дата</button>
+          <button class="find-tab" data-findtab="attrs">Атрибуты</button>
+          <button class="find-tab" data-findtab="tags">Теги</button>
+          <button class="find-tab" data-findtab="contents">Содержимое</button>
+          <button class="find-tab" data-findtab="dupes">Дубли</button>
+          <button class="find-tab" data-findtab="excluded">Исключённые</button>
+        </div>
+        <button id="find-close" title="Закрыть панель поиска">✕</button>
+      </div>
+      <div class="find-panel-main">
+        <div class="find-panel-form">
+          <section class="find-section active" data-tab="name">
+            <label class="settings-row">Имя:
+              <input id="find-name" type="text" spellcheck="false" placeholder="текст / *.jpg / re:^IMG_" />
+            </label>
+            <label class="settings-row">Режим:
+              <select id="find-mode">
+                <option value="standard">Стандартный</option>
+                <option value="words">Целое слово</option>
+                <option value="path">В полном пути</option>
+              </select>
+              Тип:
+              <select id="find-types">
+                <option value="all">Все типы</option>
+                <option value="images">Изображения</option>
+                <option value="audio">Аудио</option>
+                <option value="video">Видео</option>
+                <option value="docs">Документы</option>
+              </select>
+            </label>
+            <div class="settings-row find-checks">
+              <label><input type="checkbox" id="find-matchcase" /> Учитывать регистр</label>
+              <label><input type="checkbox" id="find-diacritics" checked /> Игнорировать диакритику</label>
+              <label><input type="checkbox" id="find-invert" /> Инвертировать</label>
+              <label><input type="checkbox" id="find-hidden" /> Искать скрытые</label>
+            </div>
+            <label class="settings-row">Расположение:
+              <input id="find-location" type="text" spellcheck="false" />
+            </label>
+            <div class="settings-row find-checks">
+              <label><input type="checkbox" id="find-subfolders" checked /> Включая подпапки</label>
+              <label><input type="checkbox" id="find-follow-links" /> Следовать по ссылкам на папки</label>
+              <label><input type="checkbox" id="find-autosync" /> Автосинхронизация с панелью</label>
+            </div>
+          </section>
+          <section class="find-section" data-tab="size">
+            <label class="settings-row">Размер от:
+              <input id="find-min-size" type="number" min="0" step="any" />
+              <select id="find-min-size-unit"><option value="b">Б</option><option value="kb" selected>КБ</option><option value="mb">МБ</option><option value="gb">ГБ</option></select>
+            </label>
+            <label class="settings-row">Размер до:
+              <input id="find-max-size" type="number" min="0" step="any" />
+              <select id="find-max-size-unit"><option value="b">Б</option><option value="kb">КБ</option><option value="mb" selected>МБ</option><option value="gb">ГБ</option></select>
+            </label>
+          </section>
+          <section class="find-section" data-tab="date">
+            <label class="settings-row">Изменено после:
+              <input id="find-after" type="datetime-local" />
+            </label>
+            <label class="settings-row">Изменено до:
+              <input id="find-before" type="datetime-local" />
+            </label>
+          </section>
+          <section class="find-section" data-tab="attrs">
+            <div class="settings-row find-checks">
+              <label><input type="checkbox" id="find-attr-r" /> R (только чтение)</label>
+              <label><input type="checkbox" id="find-attr-h" /> H (скрытый)</label>
+              <label><input type="checkbox" id="find-attr-s" /> S (системный)</label>
+              <label><input type="checkbox" id="find-attr-a" /> A (архив)</label>
+            </div>
+          </section>
+          <section class="find-section" data-tab="tags">
+            <label class="settings-row">Тег (подстрока):
+              <input id="find-tag" type="text" spellcheck="false" placeholder="часть тега" />
+            </label>
+          </section>
+          <section class="find-section" data-tab="contents">
+            <label class="settings-row">Текст в файлах:
+              <input id="find-content-pattern" type="text" spellcheck="false" placeholder="подстрока или re:..." />
+            </label>
+            <label class="settings-row">Расширения (через запятую):
+              <input id="find-content-exts" type="text" spellcheck="false" placeholder="txt, md, log" />
+            </label>
+          </section>
+          <section class="find-section" data-tab="dupes">
+            <p class="settings-info">Ищет файлы с одинаковым содержимым в расположении со вкладки «Имя и расположение».</p>
+          </section>
+          <section class="find-section" data-tab="excluded">
+            <label class="settings-row">Исключить пути, содержащие (по одной подстроке в строке):
+              <textarea id="find-excluded" rows="3" spellcheck="false"></textarea>
+            </label>
+          </section>
+        </div>
+        <div class="find-panel-actions">
+          <button id="find-run">Найти</button>
+          <button id="find-reset">Сбросить фильтры</button>
+          <div class="find-applied-title">Применяемые фильтры:</div>
+          <label><input type="checkbox" id="find-use-name" checked /> Имя</label>
+          <label><input type="checkbox" id="find-use-size" /> Размер</label>
+          <label><input type="checkbox" id="find-use-date" /> Дата</label>
+          <label><input type="checkbox" id="find-use-attrs" /> Атрибуты</label>
+          <label><input type="checkbox" id="find-use-tags" /> Теги</label>
+          <label><input type="checkbox" id="find-use-contents" /> Содержимое</label>
+          <label><input type="checkbox" id="find-use-dupes" /> Дубли</label>
+          <label><input type="checkbox" id="find-use-excluded" /> Исключённые</label>
+        </div>
+      </div>
+    </div>
+
+    <!-- Collapsible AI Command Bar -->
+    <div id="ai-bar" class="hidden">
+      <div id="ai-bar-header">
+        <span>AI-агент (видит открытые панели и выделение | мост: 127.0.0.1:47321)</span>
+        <select id="ai-provider">
+          <option value="ollama">Ollama (127.0.0.1:11434)</option>
+          <option value="lmstudio">LM Studio (127.0.0.1:1234)</option>
+          <option value="openai">OpenAI-совместимый</option>
+        </select>
+        <input id="ai-model" type="text" value="qwen2.5:7b" placeholder="Модель..." />
+      </div>
+      <div id="ai-output"></div>
+      <div id="ai-input-row">
+        <input id="ai-input" type="text" placeholder="Например: перемести все .mp4 из левой панели в правую..." />
+        <button id="ai-send">Выполнить</button>
+      </div>
+    </div>
+
+    <!-- Bottom Status Bar -->
+    <footer id="statusbar">
+      <span id="status-items">0 items</span>
+      <span class="status-sep">|</span>
+      <span id="status-selected">0 selected</span>
+      <span class="status-sep">|</span>
+      <span id="status-free"></span>
+      <span id="status-agent"></span>
+      <span id="status-version" class="hidden"></span>
+      <span id="status-sync"></span>
+      <span id="status-thumbs"></span>
+      <progress id="transfer-progress" class="hidden" max="100" value="0"></progress>
+      <span id="status-transfer"></span>
+      <button id="btn-pause-transfer" class="hidden" aria-label="Пауза очереди" title="Пауза очереди">⏸</button>
+      <button id="btn-cancel-transfer" class="hidden" aria-label="Отменить операцию" title="Отменить операцию">✕</button>
+    </footer>
+  </div>
+
+  <!-- Hover box preview -->
+  <div id="hover-box" class="hidden"></div>
+
+  <!-- Custom Context Menu -->
+  <div id="context-menu" class="hidden"></div>
+
+  <!-- Popup Menus / Toasts -->
+  <div id="menu-layer"></div>
+  <div id="toasts"></div>
+
+  <!-- Simple Modal Prompt (Rename / New Folder / Info) -->
+  <div id="modal-backdrop" class="hidden">
+    <div id="modal-box">
+      <div id="modal-title"></div>
+      <div id="modal-text" class="hidden"></div>
+      <input id="modal-input" type="text" />
+      <div id="modal-actions">
+        <button id="modal-ok">OK</button>
+        <button id="modal-cancel">Отмена</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Color labels / tags modal -->
+  <div id="tag-backdrop" class="hidden">
+    <div id="tag-box">
+      <div id="tag-title">Метки и теги</div>
+      <div id="tag-target"></div>
+      <div id="tag-colors"></div>
+      <div id="tag-input-row">
+        <input id="tag-input" type="text" spellcheck="false" list="tag-suggestions" placeholder="Новый тег..." />
+        <datalist id="tag-suggestions"></datalist>
+        <button id="tag-add">Добавить</button>
+      </div>
+      <div id="tag-list"></div>
+      <div id="tag-actions">
+        <button id="tag-clear">Сбросить</button>
+        <button id="tag-close">Готово</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Smart sorting rules -->
+  <div id="smart-backdrop" class="hidden">
+    <div id="smart-box">
+      <div id="smart-title">Умная сортировка</div>
+      <div id="smart-summary"></div>
+      <div id="smart-rules"></div>
+      <div id="smart-rules-actions">
+        <button id="smart-add-rule">+ Правило</button>
+        <button id="smart-reset-rules">По умолчанию</button>
+      </div>
+      <div id="smart-preview-head">План перемещения</div>
+      <div id="smart-preview"></div>
+      <div id="smart-actions">
+        <button id="smart-refresh">Обновить план</button>
+        <button id="smart-run">Разложить</button>
+        <button id="smart-close">Закрыть</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Attributes & timestamps modal -->
+  <div id="attrs-backdrop" class="hidden">
+    <div id="attrs-box">
+      <div id="attrs-title">Атрибуты и время</div>
+      <div id="attrs-target"></div>
+      <div id="attrs-flags">
+        <label><input type="checkbox" id="attr-readonly" /> Только чтение</label>
+        <label><input type="checkbox" id="attr-hidden" /> Скрытый</label>
+        <label><input type="checkbox" id="attr-system" /> Системный</label>
+        <label><input type="checkbox" id="attr-archive" /> Архивный</label>
+      </div>
+      <div id="attrs-times">
+        <label><span>Создан</span><input type="datetime-local" id="attr-created" step="1" /></label>
+        <label><span>Изменён</span><input type="datetime-local" id="attr-modified" step="1" /></label>
+      </div>
+      <div id="attrs-note" class="hidden">Время меняется только для одного элемента.</div>
+      <div id="attrs-actions">
+        <button id="attrs-cancel">Отмена</button>
+        <button id="attrs-apply">Применить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Batch rename modal -->
+  <div id="batch-backdrop" class="hidden">
+    <div id="batch-box">
+      <div id="batch-title">Пакетное переименование</div>
+      <input id="batch-template" type="text" spellcheck="false" />
+      <div class="settings-row" id="batch-mode-row">
+        <label><input type="radio" name="batch-mode" value="template" checked /> Шаблон</label>
+        <label><input type="radio" name="batch-mode" value="regex" /> Regex</label>
+      </div>
+      <div id="batch-regex-row" class="settings-row hidden">
+        <input id="batch-regex-pattern" type="text" spellcheck="false" placeholder="Поиск (regex), например ^IMG_(\d+)" />
+        <input id="batch-regex-replacement" type="text" spellcheck="false" placeholder="Замена, например photo_$1" />
+      </div>
+      <div id="batch-hint">{name} — имя, {ext} — расширение, {n} — номер, {nn} — номер с ведущим нулём. В режиме Regex: шаблон поиска и замена ($1, $2…).</div>
+      <div id="batch-preview"></div>
+      <div id="batch-actions">
+        <button id="batch-cancel">Отмена</button>
+        <button id="batch-ok">Переименовать</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Copy/move conflict modal -->
+  <div id="conflict-backdrop" class="hidden">
+    <div id="conflict-box">
+      <div id="conflict-title">Конфликт имён</div>
+      <div id="conflict-subtitle"></div>
+      <div id="conflict-list"></div>
+      <div id="conflict-options">
+        <label><input type="radio" name="conflict-choice" value="replace" /> Заменить</label>
+        <label><input type="radio" name="conflict-choice" value="keepNewer" /> Заменить, если новее</label>
+        <label><input type="radio" name="conflict-choice" value="skip" /> Пропустить</label>
+        <label><input type="radio" name="conflict-choice" value="keepBoth" checked /> Оставить оба</label>
+        <label id="conflict-rename-label"><input type="radio" name="conflict-choice" value="rename" /> Переименовать в:</label>
+        <input id="conflict-rename" type="text" spellcheck="false" />
+      </div>
+      <div id="conflict-actions">
+        <button id="conflict-cancel">Отмена</button>
+        <button id="conflict-ok">Применить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Command palette -->
+  <div id="palette-backdrop" class="hidden">
+    <div id="palette-box">
+      <input id="palette-input" type="text" spellcheck="false" placeholder="Команда или действие..." />
+      <div id="palette-list"></div>
+    </div>
+  </div>
+
+  <!-- File operation queue -->
+  <div id="queue-backdrop" class="hidden">
+    <div id="queue-box">
+      <div id="queue-title">Очередь операций</div>
+      <div id="queue-summary"></div>
+      <div id="queue-list"></div>
+      <div id="queue-actions">
+        <button id="queue-pause">Пауза</button>
+        <button id="queue-cancel-current">Отменить текущую</button>
+        <button id="queue-close">Закрыть</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Recycle bin browser -->
+  <div id="recycle-backdrop" class="hidden">
+    <div id="recycle-box">
+      <div id="recycle-title">Корзина</div>
+      <div id="recycle-summary"></div>
+      <div id="recycle-head" class="recycle-row">
+        <label class="recycle-check"><input type="checkbox" id="recycle-all" /> Все</label>
+        <span class="recycle-path">Оригинальное расположение</span>
+        <span class="recycle-date">Удалён</span>
+        <span class="recycle-size">Размер</span>
+      </div>
+      <div id="recycle-list"></div>
+      <div id="recycle-actions">
+        <button id="recycle-restore">Восстановить</button>
+        <button id="recycle-purge">Удалить навсегда</button>
+        <button id="recycle-close">Закрыть</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hotlist -->
+  <div id="hotlist-backdrop" class="hidden">
+    <div id="hotlist-box">
+      <input id="hotlist-input" type="text" spellcheck="false" placeholder="Перейти к месту (избранное, недавние, диски, коллекции)..." />
+      <div id="hotlist-list"></div>
+    </div>
+  </div>
+
+  <!-- Settings modal -->  <div id="settings-backdrop" class="hidden">
+    <div id="settings-box">
+      <div id="settings-title">Настройки</div>
+      <input id="settings-search" type="text" spellcheck="false" placeholder="Поиск настройки..." />
+
+      <div class="settings-section">Вид</div>
+      <label class="settings-row"><input type="checkbox" id="set-show-hidden" /> Показывать скрытые файлы</label>
+      <label class="settings-row"><input type="checkbox" id="set-folders-first" /> Папки всегда сверху</label>
+      <label class="settings-row"><input type="checkbox" id="set-show-preview" /> Панель предпросмотра</label>
+      <label class="settings-row">Тема
+        <select id="set-theme">
+          <option value="dark">Тёмная</option>
+          <option value="light">Светлая</option>
+        </select>
+      </label>
+      <label class="settings-row">Формат даты
+        <select id="set-date-format">
+          <option value="system">Системный</option>
+          <option value="iso">ГГГГ-ММ-ДД чч:мм</option>
+          <option value="dmy">ДД.ММ.ГГГГ чч:мм</option>
+          <option value="time">Только время</option>
+        </select>
+      </label>
+      <label class="settings-row">Размер миниатюр
+        <input type="range" id="set-zoom" min="105" max="280" step="5" />
+        <span id="set-zoom-value"></span>
+      </label>
+      <label class="settings-row">Задержка удержания ЛКМ, мс
+        <input type="number" id="set-hold-ms" min="80" max="2000" step="10" />
+      </label>
+
+      <div class="settings-section">Предпросмотр</div>
+      <label class="settings-row"><input type="checkbox" id="set-pv-autoplay" /> Автовоспроизведение аудио/видео</label>
+      <label class="settings-row"><input type="checkbox" id="set-pv-blowup" /> Удержание ЛКМ: всплывающее превью (Mouse down blow up)</label>
+      <label class="settings-row">Режим аудио/видео
+        <select id="set-pv-playmode">
+          <option value="once">Проиграть один раз</option>
+          <option value="loop">Циклически</option>
+        </select>
+      </label>
+      <label class="settings-row">Только первые секунды (0 — без ограничения)
+        <input type="number" id="set-pv-first-seconds" min="0" max="3600" step="1" />
+      </label>
+      <label class="settings-row">Видео: пропуск к начальному кадру, мс
+        <input type="number" id="set-pv-static-skip" min="0" max="60000" step="100" />
+      </label>
+      <label class="settings-row">Задержка показа превью, мс
+        <input type="number" id="set-pv-delay" min="0" max="5000" step="50" />
+      </label>
+      <label class="settings-row"><input type="checkbox" id="set-pv-keep-playing" /> Продолжать видео при скрытой панели</label>
+      <label class="settings-row"><input type="checkbox" id="set-pv-audio-hidden" /> Играть аудио при скрытой панели</label>
+      <label class="settings-row"><input type="checkbox" id="set-pv-zoom-fit" /> Уменьшать изображения под область превью</label>
+      <div class="settings-row">Граница предпросмотра:
+        <label><input type="radio" name="set-pv-border" value="none" /> Нет</label>
+        <label><input type="radio" name="set-pv-border" value="2d" /> 2D</label>
+        <label><input type="radio" name="set-pv-border" value="3d" /> 3D</label>
+        <label><input type="radio" name="set-pv-border" value="shadow" /> Тень</label>
+      </div>
+      <label class="settings-row"><input type="checkbox" id="set-pv-hq" /> Высококачественный ресемплинг изображений</label>
+      <label class="settings-row"><input type="checkbox" id="set-pv-rotate" /> Автоповорот по EXIF</label>
+      <label class="settings-row">Фон прозрачности
+        <select id="set-pv-transparency">
+          <option value="grid">Шахматка</option>
+          <option value="solid">Сплошной</option>
+          <option value="none">Нет</option>
+        </select>
+        <input type="color" id="set-pv-trans-c1" />
+        <input type="color" id="set-pv-trans-c2" />
+      </label>
+      <label class="settings-row"><input type="checkbox" id="set-pv-overlay-zoomfit" /> Всплывающее превью: масштабировать под экран</label>
+      <label class="settings-row"><input type="checkbox" id="set-pv-overlay-topalign" /> Всплывающее превью: выравнивать сверху при обрезке</label>
+      <label class="settings-row">Фон всплывающего превью
+        <select id="set-pv-overlay-bg">
+          <option value="darkgray">Тёмно-серый</option>
+          <option value="black">Чёрный</option>
+          <option value="white">Белый</option>
+          <option value="lightgray">Светло-серый</option>
+          <option value="checkerboard">Шахматка</option>
+        </select>
+      </label>
+      <label class="settings-row">Текстовое превью: табы как пробелы (0 — как есть)
+        <select id="set-pv-tab-spaces">
+          <option value="0">0</option>
+          <option value="1">1</option>
+          <option value="2">2</option>
+          <option value="3">3</option>
+          <option value="4">4</option>
+          <option value="5">5</option>
+          <option value="6">6</option>
+          <option value="7">7</option>
+          <option value="8">8</option>
+        </select>
+      </label>
+      <label class="settings-row"><input type="checkbox" id="set-pv-utf8" /> Автоопределение UTF-8 в текстовом превью</label>
+      <div class="settings-section">Сортировка</div>
+      <label class="settings-row"><input type="checkbox" id="set-sort-folders-asc" /> Папки всегда по возрастанию (при сортировке)</label>
+      <label class="settings-row"><input type="checkbox" id="set-sort-mixed-date" /> Смешанная сортировка по дате (папки не сверху)</label>
+      <label class="settings-row"><input type="checkbox" id="set-sort-by-base" /> Сортировать имена по базе (без расширения)</label>
+      <label class="settings-row"><input type="checkbox" id="set-sort-size-desc" /> Размер: сортировка по убыванию по умолчанию</label>
+      <label class="settings-row"><input type="checkbox" id="set-sort-date-desc" /> Дата: сортировка по убыванию по умолчанию</label>
+      <label class="settings-row"><input type="checkbox" id="set-sort-keep-current" /> Сохранять текущий элемент в поле зрения после сортировки</label>
+      <label class="settings-row"><input type="checkbox" id="set-sort-scroll-top" /> Прокручивать наверх после сортировки</label>
+      <label class="settings-row"><input type="checkbox" id="set-sort-headers" /> Показывать заголовок сортировки в миниатюрах</label>
+
+      <div class="settings-section">Переименование</div>
+      <label class="settings-row"><input type="checkbox" id="set-rename-exclude-ext" /> Не выделять расширение при переименовании</label>
+      <label class="settings-row"><input type="checkbox" id="set-rename-hide-ext" /> Скрывать расширение в редакторе переименования</label>
+      <label class="settings-row"><input type="checkbox" id="set-rename-serial" /> Серийное переименование клавишами Up/Down</label>
+      <label class="settings-row"><input type="checkbox" id="set-rename-show-length" /> Показывать длину имени при переименовании</label>
+      <label class="settings-row"><input type="checkbox" id="set-rename-use-dialog" /> Диалог для переименования одиночных элементов</label>
+      <label class="settings-row"><input type="checkbox" id="set-rename-auto-replace" /> Автозамена недопустимых символов при переименовании</label>
+      <label class="settings-row"><input type="checkbox" id="set-rename-resort" /> Сортировать список сразу после переименования</label>
+      <label class="settings-row"><input type="checkbox" id="set-rename-archive-folder" /> Устанавливать атрибут Archive при переименовании папки</label>
+
+      <div class="settings-section">Обновление, иконки, история</div>
+      <label class="settings-row"><input type="checkbox" id="set-auto-refresh" /> Автообновление панелей</label>
+      <label class="settings-row"><input type="checkbox" id="set-refresh-network" /> Автообновление: сетевые расположения</label>
+      <label class="settings-row"><input type="checkbox" id="set-refresh-during-ops" /> Обновлять во время файловых операций</label>
+      <label class="settings-row"><input type="checkbox" id="set-dim-selected-icons" /> Приглушать иконки выбранных элементов</label>
+      <label class="settings-row"><input type="checkbox" id="set-generic-icons-fast" /> Быстрые общие иконки (без создания миниатюр)</label>
+      <label class="settings-row"><input type="checkbox" id="set-generic-icons-network-only" /> Быстрые иконки только в сетевых расположениях</label>
+      <label class="settings-row"><input type="checkbox" id="set-custom-icons-enabled" /> Пользовательские иконки папок</label>
+      <label class="settings-row"><input type="checkbox" id="set-history-no-dup" /> История вкладок без повторов</label>
+      <label class="settings-row"><input type="checkbox" id="set-history-retain-selection" /> История сохраняет выделение и позицию</label>
+
+      <div class="settings-section">Мышь и удобство</div>
+      <label class="settings-row"><input type="checkbox" id="set-single-click-open" /> Одиночный клик открывает элемент</label>
+      <label class="settings-row"><input type="checkbox" id="set-single-click-icon-only" /> Одиночный клик только по иконке</label>
+      <label class="settings-row"><input type="checkbox" id="set-point-to-select" /> Наведение выбирает элемент</label>
+      <label class="settings-row"><input type="checkbox" id="set-point-to-select-icon-only" /> Наведение выбирает только по иконке</label>
+      <label class="settings-row"><input type="checkbox" id="set-hover-highlight" /> Подсвечивать элемент при наведении</label>
+      <label class="settings-row"><input type="checkbox" id="set-drag-show-status" /> Показывать статус перетаскивания</label>
+      <label class="settings-row"><input type="checkbox" id="set-copy-trailing-slash" /> Копировать пути папок с завершающим слэшем</label>
+      <label class="settings-row"><input type="checkbox" id="set-paste-to-selected" /> Вставлять в выбранную папку</label>
+      <label class="settings-row"><input type="checkbox" id="set-empty-list-message" /> Сообщение при пустом списке</label>
+      <label class="settings-row"><input type="checkbox" id="set-status-version" /> Версия в строке состояния</label>
+
+      <div class="settings-section">Безопасность перетаскивания и подтверждений</div>
+      <label class="settings-row"><input type="checkbox" id="set-disallow-drag-list" /> Запретить перетаскивание из списка файлов</label>
+      <label class="settings-row"><input type="checkbox" id="set-confirm-drag-drop" /> Подтверждать перетаскивание</label>
+      <label class="settings-row"><input type="checkbox" id="set-confirm-copy-move" /> Подтверждать копирование и перемещение</label>
+      <label class="settings-row"><input type="checkbox" id="set-delete-on-keyup" /> Удалять по отпусканию клавиши Delete</label>
+
+      <div class="settings-section">Запуск и выход</div>
+      <label class="settings-row">Постоянный стартовый путь
+        <input type="text" id="set-startup-path" spellcheck="false" placeholder="Пусто — восстановленная сессия" />
+      </label>
+      <label class="settings-row"><input type="checkbox" id="set-startup-expand-tree" /> Разворачивать дерево до текущей папки</label>
+      <label class="settings-row">Стартовая панель
+        <select id="set-startup-pane">
+          <option value="last">Последняя</option>
+          <option value="left">Левая</option>
+          <option value="right">Правая</option>
+        </select>
+      </label>
+      <label class="settings-row">Состояние окна при запуске
+        <select id="set-startup-window-state">
+          <option value="last">Как в прошлый раз (обычное)</option>
+          <option value="maximized">Развёрнутое</option>
+          <option value="normal">Обычное</option>
+        </select>
+      </label>
+      <label class="settings-row"><input type="checkbox" id="set-cli-path-new-tab" /> Путь из командной строки открывать в новой вкладке</label>
+      <label class="settings-row"><input type="checkbox" id="set-tray-on-close" /> Сворачивать в трей при закрытии окна</label>
+      <label class="settings-row"><input type="checkbox" id="set-minimize-tray-start" /> Сворачивать в трей при запуске</label>
+      <label class="settings-row"><input type="checkbox" id="set-check-updates-startup" /> Проверять обновления при запуске</label>
+      <label class="settings-row"><input type="checkbox" id="set-backup-session" /> Резервная копия сессии при сохранении</label>
+      <label class="settings-row"><input type="checkbox" id="set-keep-pane-private" /> Не сохранять пути панелей в сессии</label>
+      <label class="settings-row">Акцентный цвет интерфейса
+        <input type="color" id="set-accent-color" />
+      </label>
+
+      <div class="settings-section">Стили списка</div>
+      <label class="settings-row"><input type="checkbox" id="set-st-global" /> Применять стили списка глобально (не запоминать по папкам)</label>
+      <label class="settings-row"><input type="checkbox" id="set-st-semi-grid" /> Полупрозрачный цвет сетки</label>
+      <label class="settings-row"><input type="checkbox" id="set-st-underline-selected" /> Подчёркивать выбранные строки</label>
+      <label class="settings-row"><input type="checkbox" id="set-st-sticky-checkbox" /> Липкое выделение чекбоксами при навигации</label>
+      <label class="settings-row">Межстрочный интервал
+        <select id="set-st-line-spacing">
+          <option value="1">1</option>
+          <option value="1.25">1.25</option>
+          <option value="1.5">1.5</option>
+          <option value="2">2</option>
+        </select>
+      </label>
+      <label class="settings-row">Показывать возраст не старше, часов (0 — без ограничения)
+        <input type="number" id="set-st-age-max-hours" min="0" step="1" />
+      </label>
+      <label class="settings-row"><input type="checkbox" id="set-st-clip-dimmed" /> Маркеры буфера обмена: приглушённые иконки</label>
+      <label class="settings-row"><input type="checkbox" id="set-st-clip-colored" /> Маркеры буфера обмена: цветные линии</label>
+      <label class="settings-row"><input type="checkbox" id="set-st-vertical-grid" /> Вертикальные линии сетки в таблице</label>
+      <label class="settings-row">Минимальная ширина колонки имени, px (0 — авто)
+        <input type="number" id="set-st-name-min-width" min="0" step="5" />
+      </label>
+      <label class="settings-row">Макс. ширина колонок при автоподборе, px (0 — без ограничения)
+        <input type="number" id="set-st-autosize-max" min="0" step="10" />
+      </label>
+
+      <div class="settings-section">Шрифты</div>
+      <label class="settings-row">Основной (семейство, размер):
+        <input type="text" id="set-font-main" spellcheck="false" placeholder="Segoe UI, 12.5" />
+      </label>
+      <label class="settings-row">Кнопки и подписи:
+        <input type="text" id="set-font-buttons" spellcheck="false" placeholder="Segoe UI, 12" />
+      </label>
+      <label class="settings-row">Панель инструментов:
+        <input type="text" id="set-font-toolbar" spellcheck="false" placeholder="Segoe UI, 12" />
+      </label>
+      <label class="settings-row">Код / превью текста:
+        <input type="text" id="set-font-code" spellcheck="false" placeholder="Consolas, 11" />
+      </label>
+      <label class="settings-row">Поля ввода:
+        <input type="text" id="set-font-edit" spellcheck="false" placeholder="Segoe UI, 12" />
+      </label>
+      <label class="settings-row"><input type="checkbox" id="set-zoom-wheel" /> Масштаб миниатюр колесом с Ctrl</label>
+
+      <div class="settings-section">Колонки таблицы</div>
+      <div id="set-columns"></div>
+      <div class="settings-row">
+        <input id="set-custom-col-name" type="text" placeholder="Имя колонки..." />
+        <input id="set-custom-col-template" type="text" placeholder="{extension} | {size}" />
+        <button id="set-custom-col-add">Добавить колонку</button>
+      </div>
+      <div class="settings-info">Плейсхолдеры: <code>{name}</code> <code>{stem}</code> <code>{ext}</code> <code>{size}</code> <code>{path}</code> <code>{parent}</code> <code>{drive}</code> <code>{type}</code> <code>{modified}</code> <code>{created}</code> <code>{age}</code> <code>{attributes}</code> <code>{label}</code> <code>{tags}</code> <code>{isdir}</code></div>
+
+      <div class="settings-section">Пресеты вида</div>
+      <div id="set-presets"></div>
+      <div class="settings-row">
+        <input id="set-preset-name" type="text" placeholder="Имя пресета..." />
+        <button id="set-preset-save">Сохранить текущий вид</button>
+      </div>
+
+      <div class="settings-section">Вид по умолчанию</div>
+      <div id="set-defaults-summary" class="settings-info"></div>
+      <div class="settings-row">
+        <button id="set-defaults-save">Сделать текущий вид по умолчанию</button>
+        <button id="set-defaults-reset">Сбросить к встроенным</button>
+        <button id="set-clear-folder-views">Очистить виды папок</button>
+      </div>
+      <label class="settings-row"><input type="checkbox" id="set-defaults-newtabs" /> Применять к новым вкладкам</label>
+
+      <div class="settings-section">Дерево папок</div>
+      <label class="settings-row"><input type="checkbox" id="set-tree-catalog" /> Каталог</label>
+      <label class="settings-row"><input type="checkbox" id="set-tree-favorites" /> Избранное</label>
+      <label class="settings-row"><input type="checkbox" id="set-tree-quick" /> Quick Access</label>
+      <label class="settings-row"><input type="checkbox" id="set-tree-recent" /> Недавние</label>
+      <label class="settings-row"><input type="checkbox" id="set-tree-drives" /> Диски</label>
+
+      <div class="settings-section">Каталог</div>
+      <div id="set-catalog"></div>
+      <div class="settings-row">
+        <button id="set-catalog-add">Добавить текущую папку</button>
+        <button id="set-catalog-add-category">Новая категория</button>
+      </div>
+      <div class="settings-row">
+        <input id="set-catalog-path" type="text" spellcheck="false" placeholder="Путь к файлу каталога..." />
+        <button id="set-catalog-export">Экспорт</button>
+        <button id="set-catalog-import">Импорт</button>
+      </div>
+
+      <div class="settings-section">Пользовательские команды</div>
+      <div id="set-scripts"></div>
+      <div class="settings-row">
+        <input id="set-script-name" type="text" placeholder="Имя скрипта..." />
+        <button id="set-script-new">Новый</button>
+        <button id="set-script-save">Сохранить скрипт</button>
+      </div>
+      <textarea id="set-script-editor" rows="5" spellcheck="false" placeholder="copy *.mp4 -> D:\Video&#10;rename *.txt -> {name}{ext}.bak"></textarea>
+      <div class="settings-info">Команды: <code>copy/move/backup/rename/tag/color &lt;маска&gt; -&gt; &lt;цель&gt;</code>, <code>zip/unzip &lt;маска/архив&gt; -&gt; &lt;цель&gt;</code>, <code>mkdir &lt;путь&gt;</code>, <code>goto &lt;путь&gt;</code>, <code>run &lt;программа/URL&gt;</code>, <code>input &lt;имя&gt; &lt;подсказка&gt;</code>, <code>delete &lt;маска&gt;</code>, <code>log &lt;текст&gt;</code>, <code>set &lt;имя&gt; &lt;значение&gt;</code>, <code>open|select|filter &lt;маска/текст&gt;</code>, <code>sort &lt;имя|size|date|type&gt; [asc|desc]</code>, <code>if &lt;маска&gt; / else / endif</code>, <code>for &lt;маска&gt; / endfor</code>, <code>on error stop|continue</code>. Переменные: <code>{dir}</code>, <code>{parent}</code>, <code>{date}</code>, <code>{time}</code>, <code>{selection}</code>, свои из <code>set</code>/<code>input</code>, в цикле <code>{item}</code>, <code>{itempath}</code>, <code>{index}</code>, <code>{count}</code>; шаблоны имён: <code>{name}</code>, <code>{ext}</code>, <code>{n}</code>, <code>{nn}</code>. <code>backup</code> копирует в подпапку вида <code>backup-{date}_{time}</code>.</div>
+      <div class="settings-row">
+        <button id="set-script-example">Пример</button>
+        <button id="set-script-plan">Проверить</button>
+        <button id="set-script-run">Выполнить</button>
+      </div>
+      <pre id="set-script-result" class="settings-info"></pre>
+
+      <div class="settings-section">Горячие клавиши</div>
+      <div id="set-hotkeys"></div>
+
+      <div class="settings-section">Панель инструментов</div>
+      <div id="set-toolbar-items"></div>
+      <div class="settings-row">
+        <select id="set-toolbar-action"></select>
+        <button id="set-toolbar-add">Добавить кнопку</button>
+      </div>
+
+      <div class="settings-section">Цветовые фильтры</div>
+      <div id="set-color-filters"></div>
+      <button id="set-color-filter-add">Добавить правило</button>
+
+      <div class="settings-section">Ассоциации файлов (PFA)</div>
+      <div id="set-pfa"></div>
+      <button id="set-pfa-add">Добавить ассоциацию</button>
+
+      <div class="settings-section">Адреса-алиасы</div>
+      <div id="set-aliases"></div>
+      <div class="settings-row">
+        <input id="set-alias-name" type="text" placeholder="алиас (напр. mp)..." />
+        <input id="set-alias-path" type="text" placeholder="C:\Music\MP3" />
+        <button id="set-alias-add">Добавить</button>
+      </div>
+
+      <div class="settings-section">Операции</div>
+      <label class="settings-row"><input type="checkbox" id="set-confirm-delete" /> Подтверждать удаление в корзину</label>
+      <label class="settings-row"><input type="checkbox" id="set-confirm-batch" /> Подтверждать пакетные операции</label>
+      <label class="settings-row">При конфликте имён
+        <select id="set-conflict-policy">
+          <option value="ask">Спрашивать</option>
+          <option value="replace">Заменять</option>
+          <option value="keepNewer">Заменять, если новее</option>
+          <option value="skip">Пропускать</option>
+          <option value="keepBoth">Оставлять оба</option>
+        </select>
+      </label>
+
+      <div class="settings-section">Windows</div>
+      <label class="settings-row"><input type="checkbox" id="set-shell-context" /> Добавить «Открыть в XRplorer» в контекстное меню папок Windows</label>
+      <label class="settings-row"><input type="checkbox" id="set-wine-hotkey" /> Перехватывать Win+E (вместо Проводника)</label>
+      <div class="settings-info">Win+E перехватывается, пока XRplorer запущен (включая работу в трее). По умолчанию выключено.</div>
+
+      <div class="settings-section">Поиск по содержимому</div>
+      <label class="settings-row">Расширения (через запятую, пусто — все файлы)
+        <input id="set-content-extensions" type="text" spellcheck="false" placeholder="txt, md, rs, json..." />
+      </label>
+
+      <div class="settings-section">Кэш миниатюр</div>
+      <div id="set-cache-info" class="settings-info">…</div>
+      <label class="settings-row">Лимит, МБ
+        <input type="number" id="set-cache-limit" min="16" max="20480" step="64" />
+        <button id="set-cache-clear">Очистить кэш</button>
+      </label>
+
+      <div class="settings-section">AI-ассистент</div>
+      <label class="settings-row">Endpoint
+        <input type="text" id="set-ai-endpoint" placeholder="http://127.0.0.1:11434 (пусто = по провайдеру)" />
+      </label>
+      <label class="settings-row">API-ключ
+        <input type="password" id="set-ai-key" placeholder="не сохраняется на диск" />
+      </label>
+      <div class="settings-info">OpenAI-совместимый режим: /v1/chat/completions (LM Studio, llama.cpp, шлюзы). Только http:// — TLS в встроенном клиенте не поддерживается.</div>
+
+      <div class="settings-section">Обновления</div>
+      <label class="settings-row">Манифест (URL или путь к файлу)
+        <input id="set-update-url" type="text" spellcheck="false" placeholder="http://.../update.json" />
+      </label>
+
+      <div class="settings-section">Резервная копия</div>
+      <div class="settings-row"><input id="set-backup-path" type="text" spellcheck="false" /></div>
+      <div class="settings-row">
+        <button id="set-backup-export">Экспорт</button>
+        <button id="set-backup-import">Импорт</button>
+        <span id="set-backup-result" class="settings-info"></span>
+      </div>
+
+      <div class="settings-section">Операции с файлами</div>
+      <label class="settings-row"><input type="checkbox" id="set-fo-background" /> Фоновая обработка файлов (очередь передач; выкл — выполнять сразу и ждать)</label>
+      <label class="settings-row">Применять фоновую обработку к
+        <select id="set-fo-background-scope">
+          <option value="all">Всем операциям</option>
+          <option value="copy">Только копирование</option>
+          <option value="move">Только перемещение</option>
+        </select>
+      </label>
+      <label class="settings-row"><input type="checkbox" id="set-fo-queue" /> Ставить операции в очередь (последовательно)</label>
+      <label class="settings-row"><input type="checkbox" id="set-fo-suppress-delete" /> Не показывать подтверждение удаления (даже если включено в «Операции»)</label>
+      <label class="settings-row"><input type="checkbox" id="set-fo-preserve-perms" /> Сохранять права доступа при перемещении</label>
+      <label class="settings-row"><input type="checkbox" id="set-fo-progress-modeless" /> Немодальный диалог прогресса операций</label>
+      <div class="settings-section">Пользовательские операции копирования</div>
+      <label class="settings-row"><input type="checkbox" id="set-fo-custom-use" /> Использовать пользовательские правила копирования</label>
+      <label class="settings-row"><input type="checkbox" id="set-fo-custom-allcopy" /> Для всех операций копирования</label>
+      <label class="settings-row"><input type="checkbox" id="set-fo-custom-noprogressdup" /> Без индикатора прогресса при дублировании (копирование)</label>
+      <label class="settings-row"><input type="checkbox" id="set-fo-custom-allmove" /> Для всех операций перемещения</label>
+      <label class="settings-row"><input type="checkbox" id="set-fo-custom-crossonly" /> Только для перемещений между дисками</label>
+      <label class="settings-row"><input type="checkbox" id="set-fo-custom-noprogressintra" /> Без индикатора прогресса при перемещениях внутри диска</label>
+      <label class="settings-row"><input type="checkbox" id="set-fo-default-repeat" /> По умолчанию повторять последнее действие при коллизиях</label>
+      <label class="settings-row">Внешний обработчик копирования
+        <select id="set-fo-external-handler">
+          <option value="none">Не использовать (встроенный движок)</option>
+        </select>
+      </label>
+      <div class="settings-info">Robocopy выполняется синхронно и ждёт завершения; TeraCopy запускается в своём окне. Конфликты при этом разрешает сам обработчик.</div>
+      <div class="settings-section">Резервное копирование замен</div>
+      <label class="settings-row"><input type="checkbox" id="set-fo-backup-replace" /> Сохранять заменённые файлы в папку бэкапа (вместо удаления)</label>
+      <label class="settings-row">Папка бэкапа замен
+        <input type="text" id="set-fo-backup-path" spellcheck="false" placeholder="C:\Backups\XRplorer" />
+      </label>
+
+      <div class="settings-section">Отмена и журнал действий</div>
+      <label class="settings-row"><input type="checkbox" id="set-undo-log" /> Вести журнал и включить отмену/повтор</label>
+      <label class="settings-row"><input type="checkbox" id="set-undo-remember" /> Помнить действия между сессиями</label>
+      <label class="settings-row"><input type="checkbox" id="set-undo-even-exit" /> Даже при выходе без сохранения настроек</label>
+      <label class="settings-row">Максимум записей журнала (до 256) <input type="number" id="set-undo-max" min="0" step="1" /></label>
+      <label class="settings-row">Формат даты в подписях действий <select id="set-undo-label-format"><option value="age">Возраст действия (назад по времени)</option><option value="datetime">Дата и время</option><option value="empty">Без даты</option></select></label>
+      <label class="settings-row">Предупреждать перед отменой/повтором <select id="set-undo-prompt-mode"><option value="never">Никогда</option><option value="10min">Если действие старше 10 минут</option><option value="always">Всегда</option></select></label>
+      <label class="settings-row"><input type="checkbox" id="set-undo-show-last" /> Показывать последние действия в меню кнопки отмены</label>
+      <label class="settings-row">Режим отмены <select id="set-undo-single-step"><option value="single">Только одиночный шаг</option><option value="multi">Несколько шагов (меню истории)</option></select></label>
+      <label class="settings-row"><input type="checkbox" id="set-undo-show-options" /> Показывать пункты настроек в меню отмены</label>
+      <label class="settings-row"><input type="checkbox" id="set-clip-log" /> Вести журнал буфера обмена и разрешить восстановление</label>
+      <div class="settings-info">Удаление — в корзину: настройка «Удаление в корзину» ниже (выкл = безвозвратное удаление с подтверждением).</div>
+      <label class="settings-row"><input type="checkbox" id="set-delete-to-recycle" /> Удалять в корзину (выкл — удалять безвозвратно)</label>
+      <div class="settings-section">Поиск файлов и вид ветки</div>
+      <label class="settings-row"><input type="checkbox" id="set-find-relative-path" /> Показывать относительный путь в колонке пути (вид ветки)</label>
+      <label class="settings-row"><input type="checkbox" id="set-find-sync-tree" /> Синхронизировать дерево с расположением поиска</label>
+      <label class="settings-row"><input type="checkbox" id="set-find-cache" /> Кэшировать результаты поиска</label>
+      <label class="settings-row">Максимум записей кэша поиска (0 — без ограничения) <input type="number" id="set-find-cache-max" min="0" step="1" /></label>
+      <label class="settings-row"><input type="checkbox" id="set-find-follow-junctions" /> Следовать по соединениям (junctions) при поиске</label>
+      <label class="settings-row">Показывать результаты поиска в <select id="set-find-results-in"><option value="current">Текущая вкладка</option><option value="locked-tab">Вкладке «Результаты поиска» (закреплённая)</option></select></label>
+      <label class="settings-row"><input type="checkbox" id="set-find-quick-current" /> Показывать быстрый поиск в текущей вкладке</label>
+      <label class="settings-row"><input type="checkbox" id="set-find-show-info" /> Показывать информацию о поиске в списке</label>
+      <label class="settings-row"><input type="checkbox" id="set-find-inherit-cols" /> Результаты поиска наследуют текущие колонки</label>
+      <label class="settings-row"><input type="checkbox" id="set-find-extended" /> Расширенное сопоставление шаблонов (*, ?, re:)</label>
+      <label class="settings-row"><input type="checkbox" id="set-find-smart-bool" /> Разумный булев запрос (AND / OR / NOT)</label>
+      <div class="settings-info">Вид ветки (Branch View)</div>
+      <label class="settings-row"><input type="checkbox" id="set-branch-persist" /> Сохранять вид ветки между папками</label>
+      <label class="settings-row"><input type="checkbox" id="set-branch-toggle-same" /> Отключать при повторном запросе той же папки</label>
+      <label class="settings-row"><input type="checkbox" id="set-branch-autorefresh" /> Автообновление вида ветки</label>
+      <label class="settings-row">Отступ уровня, px (1–64) <input type="number" id="set-branch-indent" min="0" step="1" /></label>
+      <label class="settings-row"><input type="checkbox" id="set-branch-tree-sort" /> По умолчанию древовидная сортировка (по пути)</label>
+      <label class="settings-row"><input type="checkbox" id="set-branch-folders-pass" /> Папки пропускают все фильтры в виде ветки</label>
+      <label class="settings-row"><input type="checkbox" id="set-branch-multi-top" /> Множественная ветка сверху — корневые папки первыми</label>
+      <label class="settings-row">Тип вида ветки по умолчанию <select id="set-branch-type"><option value="all">Файлы и папки</option><option value="files">Только файлы</option><option value="folders">Только папки</option></select></label>
+      <div class="settings-section">Фильтры и мгновенный поиск</div>
+      <label class="settings-row"><input type="checkbox" id="set-vf-files-only" /> Визуальные фильтры — только к файлам</label>
+      <label class="settings-row"><input type="checkbox" id="set-vf-persist" /> Сохранять визуальные фильтры между папками</label>
+      <label class="settings-row"><input type="checkbox" id="set-vf-toggle-same" /> Отключать фильтр повторным выбором того же</label>
+      <label class="settings-row"><input type="checkbox" id="set-vf-ignore-diacritics" /> Фильтр: игнорировать диакритику</label>
+      <label class="settings-row"><input type="checkbox" id="set-vf-extended" /> Фильтр: расширенное сопоставление шаблонов</label>
+      <label class="settings-row"><input type="checkbox" id="set-vf-show-info" /> Показывать информацию о фильтре в списке</label>
+      <label class="settings-row"><input type="checkbox" id="set-vf-show-tab" /> Показывать информацию о фильтре в заголовках вкладок</label>
+      <div class="settings-info">Живой фильтр (Live Filter Box)</div>
+      <label class="settings-row"><input type="checkbox" id="set-lf-highlight" /> Подсвечивать совпадения фильтра</label>
+      <label class="settings-row"><input type="checkbox" id="set-lf-autoselect" /> Автовыбирать первое совпадение</label>
+      <label class="settings-row"><input type="checkbox" id="set-lf-persistent" /> Постоянный живой фильтр между папками</label>
+      <label class="settings-row"><input type="checkbox" id="set-lf-navkeys" /> Клавиши навигации в поле фильтра (↑/↓ — выбор)</label>
+      <label class="settings-row">Задержка перед применением фильтра, мс <input type="number" id="set-lf-delay" min="0" step="1" /></label>
+      <div class="settings-info">Мгновенный поиск по вводу (Type Ahead Find)</div>
+      <label class="settings-row"><input type="checkbox" id="set-ta-enable" /> Включён мгновенный поиск по вводу</label>
+      <label class="settings-row">Совпадение <select id="set-ta-match-mode"><option value="beginning">В начале имени</option><option value="contains">Где угодно в имени</option></select></label>
+      <label class="settings-row"><input type="checkbox" id="set-ta-highlight" /> Подсвечивать совпадение</label>
+      <label class="settings-row"><input type="checkbox" id="set-ta-ignore-diacritics" /> Игнорировать диакритику</label>
+      <label class="settings-row"><input type="checkbox" id="set-ta-paste" /> Вставка текста запускает поиск</label>
+      <label class="settings-row"><input type="checkbox" id="set-ta-redirect" /> Перенаправлять ввод в живой фильтр</label>
+      <div class="settings-section">Миниатюры</div>
+      <label class="settings-row">Размер #1 (ширина × высота)
+        <input type="number" id="set-th-size1-w" min="16" step="1" /> × <input type="number" id="set-th-size1-h" min="16" step="1" />
+      </label>
+      <label class="settings-row">Размер #2
+        <input type="number" id="set-th-size2-w" min="16" step="1" /> × <input type="number" id="set-th-size2-h" min="16" step="1" />
+      </label>
+      <label class="settings-row">Размер #3
+        <input type="number" id="set-th-size3-w" min="16" step="1" /> × <input type="number" id="set-th-size3-h" min="16" step="1" />
+      </label>
+      <label class="settings-row"><input type="checkbox" id="set-th-cache-disk" /> Кэшировать миниатюры на диск</label>
+      <div class="settings-info">Папка кэша: %LOCALAPPDATA%\XRplorer\thumbs (очистка — в разделе «Кэш миниатюр»).</div>
+      <label class="settings-row"><input type="checkbox" id="set-th-include-local" /> Миниатюры для локальных дисков</label>
+      <label class="settings-row"><input type="checkbox" id="set-th-include-removable" /> Миниатюры для съёмных носителей</label>
+      <label class="settings-row"><input type="checkbox" id="set-th-include-search" /> Миниатюры в результатах поиска</label>
+      <label class="settings-row"><input type="checkbox" id="set-th-cached-only" /> Показывать только кэшированные миниатюры</label>
+      <label class="settings-row"><input type="checkbox" id="set-th-create-all" /> Создавать все миниатюры папки сразу</label>
+      <label class="settings-row"><input type="checkbox" id="set-th-show-raw" /> Миниатюры для RAW-файлов</label>
+      <label class="settings-row"><input type="checkbox" id="set-th-show-nonimages" /> Миниатюры для не-изображений (аудио/видео/документы)</label>
+      <label class="settings-row"><input type="checkbox" id="set-th-show-folder" /> Миниатюры папок (первый файл внутри)</label>
+      <label class="settings-row"><input type="checkbox" id="set-th-show-tiles" /> Миниатюры в плиточном виде</label>
+      <label class="settings-row">Граница «маленького» размера, px <input type="number" id="set-th-small-size" min="0" step="1" /></label>
+      <label class="settings-row">Граница «большого» размера, px <input type="number" id="set-th-large-size" min="0" step="1" /></label>
+      <label class="settings-row"><input type="checkbox" id="set-th-show-icon" /> Значок файла поверх миниатюры</label>
+      <label class="settings-row"><input type="checkbox" id="set-th-show-caption" /> Показывать подпись под миниатюрой</label>
+      <label class="settings-row"><input type="checkbox" id="set-th-filmstrip" /> Плёночная полоса поверх видео-миниатюр</label>
+      <label class="settings-row"><input type="checkbox" id="set-th-show-dims" /> Размеры оригинала на миниатюре</label>
+      <label class="settings-row"><input type="checkbox" id="set-th-align-bottom" /> Выравнивать миниатюры по низу</label>
+      <label class="settings-row"><input type="checkbox" id="set-th-zoom-fill" /> Заполнять область миниатюры (обрезка)</label>
+      <label class="settings-row">Качество <select id="set-th-quality"><option value="highspeed">Высокая скорость</option><option value="highquality">Высокое качество</option></select></label>
+      <label class="settings-row">Прозрачность <select id="set-th-transparency"><option value="white">Белый фон</option><option value="transparent">Шахматка</option><option value="black">Чёрный фон</option></select></label>
+      <label class="settings-row">Стиль <select id="set-th-style"><option value="frame">Рамка с тенью</option><option value="simple">Простой</option><option value="none">Без рамки</option></select></label>
+      <label class="settings-row">Отступ внутри плитки, px <input type="number" id="set-th-padding" min="0" step="1" /></label>
+      <label class="settings-row">Строк подписи <input type="number" id="set-th-caption-lines" min="0" step="1" /></label>
+      <label class="settings-row"><input type="checkbox" id="set-th-use-bg" /> Фон области миниатюр</label>
+      <label class="settings-row">Цвет фона <input type="color" id="set-th-bg-color" /></label>
+
+      <div class="settings-section">Увеличение по удержанию мыши (Mouse Down Blow Up)</div>
+      <label class="settings-row"><input type="checkbox" id="set-bu-wholescreen" /> На весь экран</label>
+      <label class="settings-row"><input type="checkbox" id="set-bu-centered" /> По центру</label>
+      <label class="settings-row"><input type="checkbox" id="set-bu-border" /> С рамкой</label>
+      <label class="settings-row"><input type="checkbox" id="set-bu-shrink" /> Ужимать под экран</label>
+      <label class="settings-row"><input type="checkbox" id="set-bu-fitwidth" /> Только по ширине</label>
+      <label class="settings-row"><input type="checkbox" id="set-bu-panning" /> Разрешить панораму перетаскиванием</label>
+      <label class="settings-row">Движение <select id="set-bu-movement"><option value="loupe">Лупа (за курсором)</option><option value="static">Статично</option></select></label>
+      <div class="settings-info">Удержание на миниатюрах и значках</div>
+      <label class="settings-row"><input type="checkbox" id="set-bu-on-left" /> По левой кнопке</label>
+      <label class="settings-row"><input type="checkbox" id="set-bu-on-middle" /> По средней кнопке</label>
+      <label class="settings-row"><input type="checkbox" id="set-bu-on-right" /> По правой кнопке</label>
+      <label class="settings-row"><input type="checkbox" id="set-bu-stayup" /> Остаётся после отпускания</label>
+      <label class="settings-row"><input type="checkbox" id="set-bu-fitoscreen" /> Вписывать всплывающее в экран</label>
+      <label class="settings-row"><input type="checkbox" id="set-bu-fitwidthpopup" /> Всплывающее только по ширине</label>
+      <label class="settings-row"><input type="checkbox" id="set-bu-bythumb" /> Перетаскивать элементы за миниатюру</label>
+      <label class="settings-row"><input type="checkbox" id="set-bu-iconstoo" /> Увеличение также на значках файлов</label>
+      <label class="settings-row"><input type="checkbox" id="set-bu-audiopreview" /> Предпрослушивание аудио при увеличении</label>
+      <label class="settings-row"><input type="checkbox" id="set-bu-audioloop" /> Аудио по кругу</label>
+      <div class="settings-info">Отпускание на значке папки — предпросмотр содержимого</div>
+      <label class="settings-row"><input type="checkbox" id="set-bu-folderpreview" /> Предпросмотр содержимого папок</label>
+      <label class="settings-row"><input type="checkbox" id="set-bu-folder-tree" /> В дереве</label>
+      <label class="settings-row"><input type="checkbox" id="set-bu-folder-list" /> В списке</label>
+      <label class="settings-row"><input type="checkbox" id="set-bu-folder-left" /> По отпусканию левой кнопки</label>
+      <label class="settings-row"><input type="checkbox" id="set-bu-folder-right" /> По отпусканию правой кнопки</label>
+      <label class="settings-row">Сортировка содержимого <select id="set-bu-folder-sort"><option value="name">По имени</option><option value="size">По размеру</option><option value="modified">По дате</option></select></label>
+      <label class="settings-row"><input type="checkbox" id="set-pv-overlay-statusbar" /> Статусная строка в полноэкранном предпросмотре</label>
+      <div class="settings-section">Вкладки</div>
+      <label class="settings-row">Новая вкладка открывает путь (пусто — текущая папка) <input type="text" id="set-tab-new-path" spellcheck="false" placeholder="C:\путь" /></label>
+      <label class="settings-row">Открывать новую вкладку <select id="set-tab-open-next"><option value="next">Рядом с текущей</option><option value="end">В конце</option></select></label>
+      <label class="settings-row">При закрытии текущей вкладки активировать <select id="set-tab-close-activate"><option value="right">Правую вкладку</option><option value="left">Левую вкладку</option></select></label>
+      <label class="settings-row"><input type="checkbox" id="set-tab-cycle-mru" /> Цикл Ctrl+Tab в порядке недавнего использования</label>
+      <label class="settings-row"><input type="checkbox" id="set-tab-reuse" /> Повторно использовать существующие вкладки при смене расположения</label>
+      <label class="settings-row">Максимум вкладок (0 — без ограничения) <input type="number" id="set-tab-max-count" min="0" step="1" /></label>
+      <label class="settings-row">Макс. ширина вкладки, px (0 — всё пространство) <input type="number" id="set-tab-max-width" min="0" step="1" /></label>
+      <label class="settings-row"><input type="checkbox" id="set-tab-show-icons" /> Показывать значки вкладок</label>
+      <label class="settings-row"><input type="checkbox" id="set-tab-selected-bold" /> Выбранная вкладка жирным</label>
+      <label class="settings-row"><input type="checkbox" id="set-tab-flexible" /> Гибкая ширина вкладок</label>
+      <label class="settings-row"><input type="checkbox" id="set-tab-show-new" /> Показывать кнопку «Новая вкладка»</label>
+      <label class="settings-row"><input type="checkbox" id="set-tab-show-list" /> Показывать кнопку списка вкладок</label>
+      <label class="settings-row"><input type="checkbox" id="set-tab-prompt-locked" /> Спрашивать при закрытии заблокированной вкладки</label>
+      <label class="settings-row"><input type="checkbox" id="set-tab-drag-autoselect" /> Автовыбор вкладки при перетаскивании поверх</label>
+      <label class="settings-row">Задержка автовыбора, мс <input type="number" id="set-tab-drag-delay" min="0" step="1" /></label>
+      <label class="settings-row"><input type="checkbox" id="set-tab-drag-inactive" /> Автовыбирать также вкладки неактивной панели</label>
+      <label class="settings-row">Подписи вкладок <select id="set-tab-captions"><option value="name">Имя папки</option><option value="fullpath">Полный путь</option><option value="parent">Родитель + имя</option></select></label>
+      <label class="settings-row">Кнопки закрытия X на вкладках <select id="set-tab-close-mode"><option value="all">На всех</option><option value="selected">На выбранной</option><option value="none">Нет</option></select></label>
+      <label class="settings-row">Визуальный стиль <select id="set-tab-visual-style"><option value="windows">Стиль Windows</option><option value="classic">Классический</option></select></label>
+      <label class="settings-row"><input type="checkbox" id="set-tab-yellow" /> Жёлтая подсветка выбранной вкладки (классика)</label>
+      <label class="settings-row"><input type="checkbox" id="set-tab-autosave-tabsets" /> Автосохранять наборы вкладок при переключении</label>
+      <label class="settings-row"><input type="checkbox" id="set-tab-home-layout" /> Домой — также восстанавливать раскладку списка</label>
+      <div class="settings-section">Двойная панель</div>
+      <label class="settings-row"><input type="checkbox" id="set-dp-shade" /> Затемнять неактивную панель</label>
+      <label class="settings-row">Клавиша Tab <select id="set-dp-tabkey"><option value="panes">Только между панелями</option><option value="all">Обычная навигация по элементам</option></select></label>
+      <label class="settings-row">При изменении размера окна <select id="set-dp-resize"><option value="both">Обе панели гибкие</option><option value="left">Левая фиксирована</option><option value="right">Правая фиксирована</option></select></label>
+      <label class="settings-row"><input type="checkbox" id="set-dp-keep-first" /> Всегда показывать первую панель</label>
+      <label class="settings-row"><input type="checkbox" id="set-dp-sync-relative" /> Sync Select учитывает относительные пути</label>
+      <div class="settings-section">Интеграция с оболочкой</div>
+      <label class="settings-row">Область регистрации <select id="set-shell-scope"><option value="user">Только текущий пользователь</option><option value="machine">Все пользователи (потребуется подтверждение UAC)</option></select></label>
+      <label class="settings-row"><input type="checkbox" id="set-shell-default" /> XRplorer — файловый менеджер по умолчанию (HKCU)</label>
+      <div class="settings-info">Регистрирует открытие папок/дисков через XRplorer для текущего пользователя. Пункт контекстного меню и Win+E — выше в разделе «Windows».</div>
+      <label class="settings-row"><input type="checkbox" id="set-dnd-standard" /> Стандартное перетаскивание оболочки (HTML-перетаскивание внутри окна)</label>
+      <label class="settings-row">Действие перетаскивания на тот же диск <select id="set-dnd-same"><option value="move">Переместить (Windows)</option><option value="copy">Копировать</option><option value="ask">Спрашивать</option></select></label>
+      <label class="settings-row">Действие перетаскивания на другой диск <select id="set-dnd-diff"><option value="copy">Копировать (Windows)</option><option value="move">Переместить</option><option value="ask">Спрашивать</option></select></label>
+      <div class="settings-section">Возможности (Features)</div>
+      <label class="settings-row"><input type="checkbox" id="set-feat-tagging" /> Теги файлов</label>
+      <label class="settings-row"><input type="checkbox" id="set-feat-usercmd" /> Пользовательские команды</label>
+      <label class="settings-row"><input type="checkbox" id="set-feat-scripting" /> Скриптинг</label>
+      <label class="settings-row"><input type="checkbox" id="set-feat-dual" /> Двойная панель</label>
+      <label class="settings-row"><input type="checkbox" id="set-feat-tabsets" /> Наборы вкладок</label>
+      <label class="settings-row"><input type="checkbox" id="set-feat-catalog" /> Каталог</label>
+      <label class="settings-row"><input type="checkbox" id="set-feat-shortcuts" /> Пользовательские горячие клавиши</label>
+      <div class="settings-section">Просматриваемые форматы: текстовые файлы</div>
+      <div id="set-text-formats-list" class="text-formats-list"></div>
+      <div class="settings-row">
+        <button id="set-text-format-add">Добавить…</button>
+        <button id="set-text-format-remove">Убрать выбранные</button>
+      </div>
+
+      <div class="settings-section">Сервисы</div>
+      <div id="set-services" class="settings-info">…</div>
+
+      <div id="settings-actions">
+        <button id="settings-cancel">Отмена</button>
+        <button id="settings-ok">Сохранить</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="rx://localhost/app.js"></script>
+</body>
+</html>
