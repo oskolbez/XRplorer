@@ -633,9 +633,25 @@ fn sweep_remux_cache(keep: &Path) {
     }
 }
 
+/// ffmpeg lookup: a copy shipped next to the executable (the installer
+/// can download one there) wins over PATH, so a portable install works
+/// without touching the system PATH.
+fn resolve_ffmpeg() -> PathBuf {
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            for cand in [dir.join("ffmpeg.exe"), dir.join("tools").join("ffmpeg.exe")] {
+                if cand.is_file() {
+                    return cand;
+                }
+            }
+        }
+    }
+    PathBuf::from("ffmpeg")
+}
+
 fn run_ffmpeg(src: &Path, dst: &Path, reencode: bool) -> bool {
     use std::process::{Command, Stdio};
-    let mut cmd = Command::new("ffmpeg");
+    let mut cmd = Command::new(resolve_ffmpeg());
     cmd.args(["-v", "error", "-y", "-i"]).arg(src);
     if reencode {
         cmd.args([

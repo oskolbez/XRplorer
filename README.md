@@ -1,6 +1,6 @@
 # XRplorer
 
-A fast, multi-threaded Windows file manager with an XYplorer-style dark UI:
+A fast, multi-threaded Windows file manager with a classic dual-pane dark UI:
 folder tree, dual panes with tabs, virtualized thumbnails/details, a preview
 panel with hold-LMB fullscreen, and an agentic layer (local HTTP bridge, MCP
 stdio server, and an embedded AI command bar).
@@ -177,8 +177,8 @@ Built with Rust + Tao/Wry (WebView2) and a dependency-free vanilla JS frontend.
 
 ## Checklist
 
-The feature-by-feature status against XYplorer lives in
-[`docs/xyplorer-parity.md`](docs/xyplorer-parity.md).
+The feature-by-feature status against other dual-pane file managers lives in
+[`docs/feature-comparison.md`](docs/feature-comparison.md).
 
 ## Workspace layout
 
@@ -207,6 +207,20 @@ XRplorer/
 - Optional: [Everything](https://www.voidtools.com/) for instant folder sizes
   (enable *Tools → Options → Indexes → Index folder size*), and `ffmpeg` on
   `PATH` for MKV/AVI/TS video preview.
+
+## Download (Windows)
+
+Grab **XRplorer-Setup.exe** from the
+[latest release](https://github.com/oskolbez/XRplorer/releases) — a per-user
+installer (no admin rights needed) that bundles `WebView2Loader.dll` next to
+the executable and can optionally download `ffmpeg` for MKV/AVI/TS preview.
+A portable ZIP with the same binaries (no installation) is attached to each
+release as well.
+
+> The executable is dynamically linked against `WebView2Loader.dll`, so the
+> DLL must stay next to `rx-app.exe` — both the installer and the portable
+> ZIP place it there for you. Copying the exe alone to another folder will
+> not start.
 
 ## Build & run
 

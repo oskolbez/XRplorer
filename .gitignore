@@ -1,5 +1,7 @@
 # Build output
 /target/
+/dist/
+/installer/stage/
 *.exe
 *.dll
 *.pdb
