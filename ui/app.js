@@ -222,6 +222,7 @@
     detailsGroupBy: "none",
     dateFormat: "system",
     theme: "dark", // "dark" | "light"
+    uiLanguage: "", // "" = auto (system locale), "ru", "en"
     sortField: "name",
     sortOrder: "asc",
     sortField2: null,
@@ -713,6 +714,182 @@
   const elZoomSlider = $("zoom-slider");
   const elCtxMenu = $("context-menu");
   let ctxMenuOpenedAt = 0;
+
+  // ---------------------------------------------------------------- i18n
+  // Russian is the source language (keys in I18N_EN are the original
+  // Russian UI strings); English is applied by a DOM translator that
+  // rewrites text nodes/attributes and watches for dynamic content, so
+  // logic code stays untouched.
+  const I18N_EN = {"(пусто)": "(empty)", "+ Правило": "+ Rule", ", в цикле": ", in loop", ", свои из": ", own from", ". Переменные:": ". Variables:", "7z-архив по томам создан": "Multi-volume 7z archive created", "7z-архив создан": "7z archive created", "; шаблоны имён:": "; name templates:", "A (архив)": "A (archive)", "AI-агент (видит открытые панели и выделение | мост: 127.0.0.1:47321)": "AI agent (sees open panes and selection | bridge: 127.0.0.1:47321)", "AI-ассистент": "AI assistant", "AI-ассистент (Ctrl+Space)": "AI assistant (Ctrl+Space)", "API-ключ": "API key", "C:\\путь": "C:\\path", "Drop Stack: временный стек файлов (перетащите файлы на кнопку или Shift+ПКМ → Добавить в стек)": "Drop Stack: temporary file stack (drag files onto the button or Shift+Right-click → Add to stack)", "H (скрытый)": "H (hidden)", "OpenAI-совместимый": "OpenAI-compatible", "OpenAI-совместимый режим: /v1/chat/completions (LM Studio, llama.cpp, шлюзы). Только http:// — TLS в встроенном клиенте не поддерживается.": "OpenAI-compatible mode: /v1/chat/completions (LM Studio, llama.cpp, gateways). HTTP only — the built-in client does not support TLS.", "R (только чтение)": "R (read-only)", "Robocopy выполняется синхронно и ждёт завершения; TeraCopy запускается в своём окне. Конфликты при этом разрешает сам обработчик.": "Robocopy runs synchronously and waits for completion; TeraCopy starts in its own window. Conflicts are resolved by the handler itself.", "S (системный)": "S (system)", "Sync Select учитывает относительные пути": "Sync Select honors relative paths", "Win+E перехватывается, пока XRplorer запущен (включая работу в трее). По умолчанию выключено.": "Win+E is intercepted while XRplorer is running (including in the tray). Off by default.", "XRplorer — файловый менеджер по умолчанию (HKCU)": "XRplorer is the default file manager (HKCU)", "http://127.0.0.1:11434 (пусто = по провайдеру)": "http://127.0.0.1:11434 (empty = provider default)", "Автовоспроизведение аудио/видео": "Autoplay audio/video", "Автовыбирать первое совпадение": "Auto-select first match", "Автовыбирать также вкладки неактивной панели": "Also auto-select tabs in the inactive pane", "Автовыбор вкладки при перетаскивании поверх": "Auto-select tab on drag-over", "Автозамена недопустимых символов при переименовании": "Auto-replace invalid characters when renaming", "Автообновление вида ветки": "Branch view auto-refresh", "Автообновление панелей": "Auto-refresh panes", "Автообновление: сетевые расположения": "Auto-refresh: network locations", "Автоопределение UTF-8 в текстовом превью": "UTF-8 auto-detection in text preview", "Автоповорот по EXIF": "Auto-rotate by EXIF", "Автосинхронизация с панелью": "Auto-sync with pane", "Автосохранять наборы вкладок при переключении": "Auto-save tabsets on switch", "Адреса-алиасы": "Address aliases", "Акцентный цвет интерфейса": "Interface accent color", "Архивный": "Archive", "Ассоциации файлов (PFA)": "File associations (PFA)", "Атрибуты": "Attributes", "Атрибуты и время": "Attributes & time", "Аудио": "Audio", "Аудио по кругу": "Loop audio", "Без даты": "No date", "Без индикатора прогресса при дублировании (копирование)": "No progress indicator for duplications (copy)", "Без индикатора прогресса при перемещениях внутри диска": "No progress indicator for intra-volume moves", "Без рамки": "No frame", "Безопасность перетаскивания и подтверждений": "Drag & confirmation safety", "Белый": "White", "Белый фон": "White background", "Быстрые иконки только в сетевых расположениях": "Fast icons only in network locations", "Быстрые общие иконки (без создания миниатюр)": "Fast generic icons (no thumbnails)", "В дереве": "In tree", "В конце": "At the end", "В начале имени": "At name start", "В полном пути": "In full path", "В списке": "In list", "Вверх (Backspace)": "Up (Backspace)", "Версия в строке состояния": "Version in status bar", "Вертикальные линии сетки в таблице": "Vertical grid lines in details", "Вести журнал буфера обмена и разрешить восстановление": "Keep a clipboard history and allow restoring it", "Вести журнал и включить отмену/повтор": "Keep a log and enable undo/redo", "Ветка: все файлы из подпапок": "Branch view: all files from subfolders", "Вид": "View", "Вид ветки (Branch View)": "Branch View", "Вид папки приведён к умолчанию": "Folder view restored to default", "Вид папки сброшен": "Folder view reset", "Вид по умолчанию": "Default view", "Видео": "Video", "Видео: пропуск к начальному кадру, мс": "Video: skip to first frame, ms", "Виды": "Views", "Визуальные фильтры — только к файлам": "Visual filters apply to files only", "Визуальный стиль": "Visual style", "Вкладке «Результаты поиска» (закреплённая)": "\"Search results\" tab (pinned)", "Вкладки": "Tabs", "Включая подпапки": "Including subfolders", "Включён мгновенный поиск по вводу": "Enable type-ahead find", "Внешний обработчик копирования": "External copy handler", "Возможности (Features)": "Features", "Возраст действия (назад по времени)": "Action age (time ago)", "Восстановить": "Restore", "Вперёд (Alt+Right)": "Forward (Alt+Right)", "Вписывать всплывающее в экран": "Fit popup to screen", "Время меняется только для одного элемента.": "Time can only be changed for a single item.", "Все": "All", "Все пользователи (потребуется подтверждение UAC)": "All users (UAC confirmation required)", "Все сохранённые виды папок очищены": "All saved folder views cleared", "Все типы": "All types", "Всегда": "Always", "Всегда показывать первую панель": "Always keep first pane visible", "Всем операциям": "All operations", "Всплывающее превью: выравнивать сверху при обрезке": "Popup preview: top-align when cropped", "Всплывающее превью: масштабировать под экран": "Popup preview: fit to screen", "Всплывающее только по ширине": "Popup width only", "Вставить (Ctrl+V)": "Paste (Ctrl+V)", "Вставка текста запускает поиск": "Pasted text triggers find", "Вставлять в выбранную папку": "Paste into selected folder", "Выберите один или несколько элементов для переименования": "Select one or more items to rename", "Выберите файл": "Select a file", "Выбранная вкладка жирным": "Selected tab bold", "Выделение чекбоксами": "Checkbox selection", "Выделите ровно два файла для сравнения": "Select exactly two files to compare", "Выделите файлы вместе с архивом": "Select the files together with the archive", "Выделите файлы для подсчёта хеша": "Select files to hash", "Выделите части файла (.001, .002, ...)": "Select file parts (.001, .002, ...)", "Выполнить": "Execute", "Выравнивать миниатюры по низу": "Align thumbnails to the bottom", "Вырезать (Ctrl+X)": "Cut (Ctrl+X)", "Высокая скорость": "High speed", "Высокое качество": "High quality", "Высококачественный ресемплинг изображений": "High-quality image resampling", "ГБ": "GB", "ГГГГ-ММ-ДД чч:мм": "YYYY-MM-DD hh:mm", "Где угодно в имени": "Anywhere in name", "Гибкая ширина вкладок": "Flexible tab width", "Горячие клавиши": "Hotkeys", "Готово": "Done", "Граница «большого» размера, px": "\"Large size\" threshold, px", "Граница «маленького» размера, px": "\"Small size\" threshold, px", "Граница предпросмотра:": "Preview border:", "ДД.ММ.ГГГГ чч:мм": "DD.MM.YYYY hh:mm", "Даже при выходе без сохранения настроек": "Even when exiting without saving settings", "Дата": "Date", "Дата и время": "Date and time", "Дата: сортировка по убыванию по умолчанию": "Date: descending by default", "Две панели (F10)": "Dual pane (F10)", "Движение": "Movement", "Двойная панель": "Dual pane", "Действие": "Action", "Действие перетаскивания на другой диск": "Drag action on a different drive", "Действие перетаскивания на тот же диск": "Drag action on the same drive", "Дерево папок": "Folder tree", "Диалог для переименования одиночных элементов": "Dialog for single-item rename", "Диски": "Drives", "Для всех операций копирования": "For all copy operations", "Для всех операций перемещения": "For all move operations", "Для синхронизации нужны две панели": "Two panes are needed for sync", "Для сравнения нужны две панели": "Two panes are needed for comparison", "Добавить": "Add", "Добавить «Открыть в XRplorer» в контекстное меню папок Windows": "Add \"Open in XRplorer\" to the Windows folder context menu", "Добавить ассоциацию": "Add association", "Добавить кнопку": "Add button", "Добавить колонку": "Add column", "Добавить правило": "Add rule", "Добавить текущую папку": "Add current folder", "Добавить…": "Add…", "Документы": "Documents", "Домой — также восстанавливать раскладку списка": "Going home also restores the list layout", "Дубли": "Duplicates", "Если действие старше 10 минут": "If the action is older than 10 minutes", "Живой фильтр (Live Filter Box)": "Live Filter Box", "Журнал действий отключён в настройках": "Action log is disabled in settings", "Жёлтая подсветка выбранной вкладки (классика)": "Yellow highlight for selected tab (classic)", "Задача передана в TeraCopy (выполняется в его окне)": "Task handed to TeraCopy (runs in its window)", "Задержка автовыбора, мс": "Auto-select delay, ms", "Задержка перед применением фильтра, мс": "Filter apply delay, ms", "Задержка показа превью, мс": "Preview show delay, ms", "Задержка удержания ЛКМ, мс": "LMB hold delay, ms", "Зажмите ЛКМ для полного экрана": "Hold LMB for fullscreen", "Закрыть": "Close", "Закрыть панель поиска": "Close find panel", "Замена, например photo_$1": "Replacement, e.g. photo_$1", "Заменить": "Replace", "Заменить, если новее": "Replace if newer", "Заменять": "Replace", "Заменять, если новее": "Replace if newer", "Заполнять область миниатюры (обрезка)": "Zoom to fill thumbnail area", "Запретить перетаскивание из списка файлов": "Ban dragging from file list", "Запуск и выход": "Startup & exit", "Затемнять неактивную панель": "Shade inactive pane", "Значок файла поверх миниатюры": "File icon overlay on thumbnail", "Игнорировать диакритику": "Ignore diacritics", "Играть аудио при скрытой панели": "Play audio when pane hidden", "Избранное": "Favorites", "Изменено до:": "Modified before:", "Изменено после:": "Modified after:", "Изменён": "Modified", "Изображения": "Images", "Импорт": "Import", "Имя": "Name", "Имя и расположение": "Name & location", "Имя колонки...": "Column name...", "Имя объединённого файла": "Joined file name", "Имя папки": "Folder name", "Имя пресета...": "Preset name...", "Имя скрипта...": "Script name...", "Имя шаблона поиска": "Search template name", "Имя:": "Name:", "Инвертировать": "Invert", "Интеграция с оболочкой": "Shell integration", "Искать в подпапках (рекурсивно)": "Search in subfolders (recursive)", "Искать скрытые": "Search hidden", "Исключить пути, содержащие (по одной подстроке в строке):": "Exclude paths containing (one substring per line):", "Исключённые": "Excluded", "Использовать пользовательские правила копирования": "Use custom copy rules", "История вкладок без повторов": "Tab history without duplicates", "История операций": "Operation history", "История операций...": "Operation history...", "История пуста": "History is empty", "История сохраняет выделение и позицию": "History keeps selection and position", "История фильтра (Alt+↓)": "Filter history (Alt+↓)", "История фильтра пуста": "Filter history is empty", "Ищет файлы с одинаковым содержимым в расположении со вкладки «Имя и расположение».": "Finds files with identical contents in the location from the \"Name & location\" tab.", "КБ": "KB", "Как в прошлый раз (обычное)": "As last time (normal)", "Каталог": "Catalog", "Качество": "Quality", "Клавиша Tab": "Tab key", "Клавиши навигации в поле фильтра (↑/↓ — выбор)": "Navigation keys in the filter box (↑/↓ — select)", "Классический": "Classic", "Кнопки закрытия X на вкладках": "Close (X) buttons on tabs", "Кнопки и подписи:": "Buttons & labels:", "Код / превью текста:": "Code / text preview:", "Колонки таблицы": "Details columns", "Команда или действие...": "Command or action...", "Команды:": "Commands:", "Конфликт имён": "Name conflict", "Копирование": "Copying", "Копировать": "Copy", "Копировать (Ctrl+C)": "Copy (Ctrl+C)", "Копировать (Windows)": "Copy (Windows standard)", "Копировать в другую панель (Ctrl+F5)": "Copy to other pane (Ctrl+F5)", "Копировать в новую подпапку": "Copy into a new subfolder", "Копировать пути папок с завершающим слэшем": "Copy folder paths with trailing slash", "Копировать элементы? (Отмена — переместить)": "Copy items? (Cancel — move instead)", "Корзина": "Recycle bin", "Кэш миниатюр": "Thumbnail cache", "Кэшировать миниатюры на диск": "Cache thumbnails on disk", "Кэшировать результаты поиска": "Cache search results", "Левая": "Left", "Левая фиксирована": "Left pane fixed", "Левую вкладку": "Left tab", "Лимит, МБ": "Limit, MB", "Липкое выделение чекбоксами при навигации": "Sticky checkbox selection on navigation", "Лупа (за курсором)": "Loupe (follows cursor)", "МБ": "MB", "Макс. ширина вкладки, px (0 — всё пространство)": "Max tab width, px (0 — all space)", "Макс. ширина колонок при автоподборе, px (0 — без ограничения)": "Max column width on autofit, px (0 — unlimited)", "Максимум вкладок (0 — без ограничения)": "Maximum tabs (0 — unlimited)", "Максимум записей журнала (до 256)": "Maximum log entries (up to 256)", "Максимум записей кэша поиска (0 — без ограничения)": "Maximum cached search entries (0 — unlimited)", "Манифест (URL или путь к файлу)": "Manifest (URL or file path)", "Маркеры буфера обмена: приглушённые иконки": "Clipboard markers: dimmed icons", "Маркеры буфера обмена: цветные линии": "Clipboard markers: colored lines", "Масштаб миниатюр (Ctrl+Колесо)": "Thumbnail zoom (Ctrl+Wheel)", "Масштаб миниатюр колесом с Ctrl": "Thumbnail zoom with Ctrl+wheel", "Мгновенный поиск по вводу (Type Ahead Find)": "Type Ahead Find", "Межстрочный интервал": "Line spacing", "Меню перехода": "Go menu", "Метки и теги": "Labels & tags", "Мини-дерево: только текущая ветка": "Mini tree: current branch only", "Миниатюры": "Thumbnails", "Миниатюры в плиточном виде": "Thumbnails in tiles views", "Миниатюры в результатах поиска": "Thumbnails in search results", "Миниатюры для RAW-файлов": "Thumbnails for RAW files", "Миниатюры для локальных дисков": "Thumbnails for local drives", "Миниатюры для не-изображений (аудио/видео/документы)": "Thumbnails for non-images (audio/video/documents)", "Миниатюры для съёмных носителей": "Thumbnails for removable media", "Миниатюры папок (первый файл внутри)": "Folder thumbnails (first file inside)", "Минимальная ширина колонки имени, px (0 — авто)": "Name column minimum width, px (0 — auto)", "Множественная ветка сверху — корневые папки первыми": "Multi-branch lists top folders first", "Модель...": "Model...", "Мышь и удобство": "Mouse & usability", "На весь экран": "Use whole screen", "На всех": "On all tabs", "На выбранной": "On selected tab", "Наборы вкладок": "Tabsets", "Наведение выбирает только по иконке": "Hover selects by icon only", "Наведение выбирает элемент": "Hover selects item", "Нажмите, чтобы отменить именно это действие (непоследовательно)": "Click to undo exactly this action (non-sequentially)", "Назад (Alt+Left)": "Back (Alt+Left)", "Найти": "Find", "Например: перемести все .mp4 из левой панели в правую...": "Example: move all .mp4 files from the left pane to the right...", "Настройки": "Settings", "Настройки отмены...": "Undo settings...", "Не выделять расширение при переименовании": "Don't select extension when renaming", "Не использовать (встроенный движок)": "Don't use (built-in engine)", "Не показывать подтверждение удаления (даже если включено в «Операции»)": "Don't ask for delete confirmation (even if enabled in \"Operations\")", "Не сохранять пути панелей в сессии": "Don't save pane paths in session", "Недавние": "Recent", "Недавние места": "Recent locations", "Некорректный размер тома": "Invalid volume size", "Некорректный размер части": "Invalid part size", "Немодальный диалог прогресса операций": "Non-modal operation progress dialog", "Несколько шагов (меню истории)": "Multiple steps (history menu)", "Нет": "None", "Нет файлов одинакового размера для сравнения": "No same-size files to compare", "Никогда": "Never", "Новая вкладка открывает путь (пусто — текущая папка)": "New tab opens path (empty — current folder)", "Новая категория": "New category", "Новая папка": "New folder", "Новая папка (F7)": "New folder (F7)", "Новый": "New", "Новый тег...": "New tag...", "Новый файл": "New file", "Обе панели гибкие": "Both panes flexible", "Область регистрации": "Registration scope", "Обновить (F5)": "Refresh (F5)", "Обновить дерево": "Refresh tree", "Обновить план": "Refresh plan", "Обновление, иконки, история": "Refresh, icons, history", "Обновления": "Updates", "Обновлять во время файловых операций": "Refresh during file operations", "Обычная навигация по элементам": "Normal focus navigation", "Обычное": "Normal", "Одиночный клик открывает элемент": "Single click opens item", "Одиночный клик только по иконке": "Single click on icon only", "Операции": "Operations", "Операции с файлами": "File operations", "Операция не удалась": "Operation failed", "Оригинальное расположение": "Original location", "Основной (семейство, размер):": "Main (family, size):", "Оставить оба": "Keep both", "Оставлять оба": "Keep both", "Остаётся после отпускания": "Stays up after release", "Отключать при повторном запросе той же папки": "Toggle off on same-folder repeat", "Отключать фильтр повторным выбором того же": "Toggle filter off by re-selecting it", "Открывать новую вкладку": "Open new tab", "Открыть с помощью (Ctrl+Alt+Enter)": "Open with (Ctrl+Alt+Enter)", "Отмена": "Cancel", "Отмена и журнал действий": "Undo & action log", "Отменить (Ctrl+Z)": "Undo (Ctrl+Z)", "Отменить выбранное действие вне очереди? Более поздние шаги могут ему помешать.": "Undo the selected action out of order? Later steps may interfere.", "Отменить действие": "Undo action", "Отменить операцию": "Cancel operation", "Отменить текущую": "Cancel current", "Отменить:": "Undo:", "Отменить: нечего": "Undo: nothing", "Отпускание на значке папки — предпросмотр содержимого": "Mouse-up on folder icon — content preview", "Отслеживание пути в дереве": "Tree path tracing", "Отступ внутри плитки, px": "Tile padding, px", "Отступ уровня, px (1–64)": "Level indent, px (1–64)", "Очередь операций": "Operation queue", "Очистить виды папок": "Clear folder views", "Очистить историю": "Clear history", "Очистить кэш": "Clear cache", "Очистить фильтр": "Clear filter", "Пакетное переименование": "Batch rename", "Панель инструментов": "Toolbar", "Панель инструментов:": "Toolbar:", "Панель поиска файлов": "Find Files panel", "Панель предпросмотра": "Preview pane", "Панель предпросмотра (F11)": "Preview pane (F11)", "Папка бэкапа замен": "Replacement backup folder", "Папка кэша: %LOCALAPPDATA%\\XRplorer\\thumbs (очистка — в разделе «Кэш миниатюр»).": "Cache folder: %LOCALAPPDATA%\\XRplorer\\thumbs (clear it in the \"Thumbnail cache\" section).", "Папки всегда по возрастанию (при сортировке)": "Folders always ascending (when sorting)", "Папки всегда сверху": "Folders always on top", "Папки пропускают все фильтры в виде ветки": "Folders pass all filters in branch view", "Пароль архива": "Archive password", "Пауза": "Pause", "Пауза очереди": "Pause queue", "Первая панель всегда видима (настройка Dual Pane)": "First pane is always visible (Dual Pane setting)", "Переименование": "Renaming", "Переименовано": "Renamed", "Переименовать": "Rename", "Переименовать (F2)": "Rename (F2)", "Переименовать в:": "Rename to:", "Перейти к месту (избранное, недавние, диски, коллекции)...": "Go to location (favorites, recent, drives, collections)...", "Перейти: быстрые папки и диски": "Go: quick folders and drives", "Переместить": "Move", "Переместить (Windows)": "Move (Windows standard)", "Переместить в другую панель (F6)": "Move to other pane (F6)", "Переместить в новую подпапку": "Move into a new subfolder", "Перемещение": "Moving", "Перенаправлять ввод в живой фильтр": "Redirect typing to the Live Filter Box", "Перетаскивание": "Drag & drop", "Перетаскивать элементы за миниатюру": "Drag items by thumbnail", "Перехватывать Win+E (вместо Проводника)": "Intercept Win+E (instead of Explorer)", "План перемещения": "Move plan", "Плейсхолдеры:": "Placeholders:", "Плёночная полоса поверх видео-миниатюр": "Film strip overlay on video thumbnails", "По дате": "By date", "По имени": "By name", "По левой кнопке": "On left mouse button", "По отпусканию левой кнопки": "On left mouse up", "По отпусканию правой кнопки": "On right mouse up", "По правой кнопке": "On right mouse button", "По размеру": "By size", "По средней кнопке": "On middle mouse button", "По умолчанию": "Default", "По умолчанию древовидная сортировка (по пути)": "Tree-like sort by default (by path)", "По умолчанию повторять последнее действие при коллизиях": "Default to repeating the last action on collisions", "По центру": "Centered", "Повторить (Ctrl+Y)": "Redo (Ctrl+Y)", "Повторить действие": "Redo action", "Повторить:": "Redo:", "Повторить: нечего": "Redo: nothing", "Повторно использовать существующие вкладки при смене расположения": "Reuse existing tabs when changing location", "Подписи вкладок": "Tab captions", "Подсвечивать совпадение": "Highlight match", "Подсвечивать совпадения фильтра": "Highlight filter matches", "Подсвечивать элемент при наведении": "Highlight item on hover", "Подтверждать копирование и перемещение": "Confirm copy and move", "Подтверждать пакетные операции": "Confirm batch operations", "Подтверждать перетаскивание": "Confirm drag & drop", "Подтверждать удаление в корзину": "Confirm recycle-bin delete", "Подтверждение операции": "Confirm operation", "Подчёркивать выбранные строки": "Underline selected rows", "Поиск (regex), например ^IMG_(\\d+)": "Match (regex), e.g. ^IMG_(\\d+)", "Поиск настройки...": "Search settings...", "Поиск по содержимому": "Content search", "Поиск по содержимому файлов": "Search file contents", "Поиск по содержимому:": "Content search:", "Поиск файлов и вид ветки": "Find files & branch view", "Поиск:": "Search:", "Показывать быстрый поиск в текущей вкладке": "Show quick search in the current tab", "Показывать возраст не старше, часов (0 — без ограничения)": "Show age no older than, hours (0 — unlimited)", "Показывать длину имени при переименовании": "Show name length when renaming", "Показывать заголовок сортировки в миниатюрах": "Show sort header in thumbnails", "Показывать значки вкладок": "Show tab icons", "Показывать информацию о поиске в списке": "Show search info in the list", "Показывать информацию о фильтре в заголовках вкладок": "Show filter info in tab headers", "Показывать информацию о фильтре в списке": "Show filter info in the list", "Показывать кнопку «Новая вкладка»": "Show \"New tab\" button", "Показывать кнопку списка вкладок": "Show tab list button", "Показывать относительный путь в колонке пути (вид ветки)": "Show relative path in the path column (branch view)", "Показывать подпись под миниатюрой": "Show caption under thumbnail", "Показывать последние действия в меню кнопки отмены": "Show recent actions in the Undo button menu", "Показывать пункты настроек в меню отмены": "Show settings items in the undo menu", "Показывать результаты поиска в": "Show search results in", "Показывать скрытые файлы": "Show hidden files", "Показывать статус перетаскивания": "Show drag status", "Показывать только кэшированные миниатюры": "Show cached thumbnails only", "Полный путь": "Full path", "Полупрозрачный цвет сетки": "Semi-transparent grid color", "Пользовательские горячие клавиши": "Custom keyboard shortcuts", "Пользовательские иконки папок": "Custom folder icons", "Пользовательские команды": "User commands", "Пользовательские операции копирования": "Custom copy operations", "Поля ввода:": "Input fields:", "Помнить действия между сессиями": "Remember actions between sessions", "Последняя": "Last", "Постоянный живой фильтр между папками": "Persistent live filter across folders", "Постоянный стартовый путь": "Permanent startup path", "Правая": "Right", "Правая фиксирована": "Right pane fixed", "Правую вкладку": "Right tab", "Предпрослушивание аудио при увеличении": "Audio preview on blow up", "Предпросмотр": "Preview", "Предпросмотр содержимого папок": "Folder contents preview", "Предупреждать перед отменой/повтором": "Warn before undo/redo", "Пресеты вида": "View presets", "При закрытии текущей вкладки активировать": "On closing the current tab, activate", "При изменении размера окна": "On window resize", "При конфликте имён": "On name conflict", "Приглушать иконки выбранных элементов": "Dim selected item icons", "Применить": "Apply", "Применяемые фильтры:": "Applied filters:", "Применять к новым вкладкам": "Apply to new tabs", "Применять стили списка глобально (не запоминать по папкам)": "Apply list styles globally (don't remember per folder)", "Применять фоновую обработку к": "Apply background processing to", "Пример": "Example", "Проверить": "Run check", "Проверять обновления при запуске": "Check for updates at startup", "Продолжать видео при скрытой панели": "Keep video playing when pane hidden", "Прозрачность": "Transparency", "Проиграть один раз": "Play once", "Прокручивать наверх после сортировки": "Scroll to top after sorting", "Пропускать": "Skip", "Пропустить": "Skip", "Просматриваемые форматы: текстовые файлы": "Previewed formats: text files", "Просмотр": "Preview", "Простой": "Simple", "Пусто — восстановленная сессия": "Empty — restored session", "Путь из командной строки открывать в новой вкладке": "Open command-line path in a new tab", "Путь к файлу каталога...": "Catalog file path...", "Путь...": "Path...", "Разворачивать дерево до текущей папки": "Expand tree to current folder", "Развёрнутое": "Maximized", "Различий нет": "No differences", "Разложить": "Apply", "Размер": "Size", "Размер #1 (ширина × высота)": "Size #1 (width × height)", "Размер #2": "Size #2", "Размер #3": "Size #3", "Размер до:": "Size to:", "Размер миниатюр": "Thumbnail size", "Размер от:": "Size from:", "Размер тома, МБ": "Volume size, MB", "Размер: сортировка по убыванию по умолчанию": "Size: descending by default", "Размеры оригинала на миниатюре": "Original dimensions on thumbnail", "Размеры папок": "Folder sizes", "Разрешить панораму перетаскиванием": "Allow panning by dragging", "Разумный булев запрос (AND / OR / NOT)": "Smart boolean query (AND / OR / NOT)", "Рамка с тенью": "Frame with shadow", "Распаковано (7-Zip)": "Extracted (7-Zip)", "Расположение:": "Location:", "Расширения (через запятую):": "Extensions (comma-separated):", "Расширения (через запятую, пусто — все файлы)": "Extensions (comma-separated, empty — all files)", "Расширенное сопоставление шаблонов (*, ?, re:)": "Extended pattern matching (*, ?, re:)", "Регистрирует открытие папок/дисков через XRplorer для текущего пользователя. Пункт контекстного меню и Win+E — выше в разделе «Windows».": "Registers folder/drive opening through XRplorer for the current user. The context-menu item and Win+E are in the \"Windows\" section above.", "Режим аудио/видео": "Audio/video mode", "Режим отмены": "Undo mode", "Режим:": "Mode:", "Резервная копия": "Backup", "Резервная копия сессии при сохранении": "Back up session on save", "Резервное копирование замен": "Replacement backup", "Результаты поиска": "Search results", "Результаты поиска наследуют текущие колонки": "Search results inherit current columns", "Родитель + имя": "Parent + name", "Рядом с текущей": "Next to current", "С рамкой": "With border", "Сбросить": "Reset", "Сбросить к встроенным": "Reset to built-in", "Сбросить фильтры": "Reset filters", "Светлая": "Light", "Светло-серый": "Light gray", "Свойства": "Properties", "Сворачивать в трей при закрытии окна": "Minimize to tray on close", "Сворачивать в трей при запуске": "Start minimized to tray", "Сделать текущий вид по умолчанию": "Make current view the default", "Сервисы": "Services", "Серийное переименование клавишами Up/Down": "Serial rename with Up/Down keys", "Синхронизация панелей": "Pane sync", "Синхронизация панелей: показать различия": "Pane sync: show differences", "Синхронизировать дерево с расположением поиска": "Sync tree with the search location", "Системный": "System", "Скриптинг": "Scripting", "Скрывать расширение в редакторе переименования": "Hide extension in rename editor", "Скрытые файлы (Ctrl+H)": "Hidden files (Ctrl+H)", "Скрытый": "Hidden", "Следовать по соединениям (junctions) при поиске": "Follow junctions during search", "Следовать по ссылкам на папки": "Follow folder links", "Смешанная сортировка по дате (папки не сверху)": "Mixed sort by date (folders not on top)", "Сначала введите фильтр": "Type a filter first", "Совпадение": "Match", "Содержимое": "Contents", "Создавать все миниатюры папки сразу": "Create all folder thumbnails at once", "Создан": "Created", "Сообщение при пустом списке": "Message for empty list", "Сортировать имена по базе (без расширения)": "Sort names by base name (without extension)", "Сортировать список сразу после переименования": "Re-sort list right after renaming", "Сортировка": "Sorting", "Сортировка содержимого": "Contents sort order", "Состояние окна при запуске": "Window state at startup", "Сохранить": "Save", "Сохранить скрипт": "Save script", "Сохранить текущий вид": "Save current view", "Сохранить текущий фильтр как шаблон...": "Save current filter as template...", "Сохранять вид ветки между папками": "Keep branch view across folders", "Сохранять визуальные фильтры между папками": "Persist visual filters across folders", "Сохранять заменённые файлы в папку бэкапа (вместо удаления)": "Keep replaced files in a backup folder (instead of deleting)", "Сохранять права доступа при перемещении": "Preserve permissions on move", "Сохранять текущий элемент в поле зрения после сортировки": "Keep current item in view after sorting", "Сплошной": "Solid", "Спрашивать": "Ask", "Спрашивать при закрытии заблокированной вкладки": "Prompt when closing a locked tab", "Сравнение файлов": "Compare files", "Ставить операции в очередь (последовательно)": "Queue operations (sequentially)", "Стандартное перетаскивание оболочки (HTML-перетаскивание внутри окна)": "Standard shell drag & drop (HTML drag inside the window)", "Стандартный": "Standard", "Стартовая панель": "Startup pane", "Статично": "Static", "Статусная строка в полноэкранном предпросмотре": "Status bar in fullscreen preview", "Стили списка": "List styles", "Стиль": "Style", "Стиль Windows": "Windows theme style", "Строк подписи": "Caption lines", "Таблица": "Details", "Тег (подстрока):": "Tag (substring):", "Теги": "Tags", "Теги файлов": "File tagging", "Текст в файлах:": "Text in files:", "Текстовое превью: табы как пробелы (0 — как есть)": "Text preview: tabs as spaces (0 — as-is)", "Текущая вкладка": "Current tab", "Тема": "Theme",
+"Язык интерфейса": "Interface language",
+"Авто (язык системы)": "Auto (system language)",
+"Русский": "Russian", "Тень": "Shadow", "Тип вида ветки по умолчанию": "Default branch view type", "Тип:": "Type:", "Только время": "Time only", "Только для перемещений между дисками": "Cross-volume moves only", "Только копирование": "Copy only", "Только между панелями": "Between panes only", "Только одиночный шаг": "Single step only", "Только одиночный шаг: меню не отменяет старые действия": "Single step only: the menu does not undo older actions", "Только папки": "Folders only", "Только первые секунды (0 — без ограничения)": "Only first seconds (0 — unlimited)", "Только перемещение": "Move only", "Только по ширине": "Fit width only", "Только текущий пользователь": "Current user only", "Только файлы": "Files only", "Только чтение": "Read-only", "Тёмная": "Dark", "Тёмно-серый": "Dark gray", "Убрать выбранные": "Remove selected", "Увеличение по удержанию мыши (Mouse Down Blow Up)": "Mouse Down Blow Up", "Увеличение также на значках файлов": "Blow up on file icons as well", "Удаление — в корзину: настройка «Удаление в корзину» ниже (выкл = безвозвратное удаление с подтверждением).": "Delete target: the \"Delete to recycle bin\" setting below (off = permanent delete with confirmation).", "Удалить в корзину (Del)": "Delete to recycle bin (Del)", "Удалить все шаблоны": "Delete all templates", "Удалить навсегда": "Delete permanently", "Удалять в корзину (выкл — удалять безвозвратно)": "Delete to recycle bin (off — delete permanently)", "Удалять по отпусканию клавиши Delete": "Delete on Delete key release", "Удалён": "Deleted", "Удержание ЛКМ: всплывающее превью (Mouse down blow up)": "LMB hold: popup preview (Mouse down blow up)", "Удержание на миниатюрах и значках": "Hold on thumbnails and icons", "Ужимать под экран": "Shrink to fit", "Уменьшать изображения под область превью": "Shrink images to fit preview area", "Умная сортировка": "Smart sort", "Устанавливать атрибут Archive при переименовании папки": "Set Archive attribute when renaming a folder", "Учитывать регистр": "Match case", "Файлы и папки": "Files and folders", "Файлы одинакового размера совпадают по содержимому": "Same-size files have identical contents", "Фильтр (glob / re:regex / tag:имя / color:red / size:>1MB / date:today / !исключение)...": "Filter (glob / re:regex / tag:name / color:red / size:>1MB / date:today / !exclude)...", "Фильтр дерева...": "Tree filter...", "Фильтр: игнорировать диакритику": "Filter: ignore diacritics", "Фильтр: расширенное сопоставление шаблонов": "Filter: extended pattern matching", "Фильтры и мгновенный поиск": "Filters & type-ahead find", "Фон всплывающего превью": "Popup preview background", "Фон области миниатюр": "Thumbnail area background", "Фон прозрачности": "Transparency background", "Фоновая обработка файлов (очередь передач; выкл — выполнять сразу и ждать)": "Background file processing (transfer queue; off — run immediately and wait)", "Формат даты": "Date format", "Формат даты в подписях действий": "Date format in action labels", "Цвет фона": "Background color", "Цветовые фильтры": "Color filters", "Целое слово": "Whole word", "Цикл Ctrl+Tab в порядке недавнего использования": "Cycle Ctrl+Tab in recently used order", "Циклически": "Loop", "Чёрный": "Black", "Чёрный фон": "Black background", "Шаблон": "Template", "Шаблон сохранён": "Template saved", "Шахматка": "Checkerboard", "Шрифты": "Fonts", "Экспорт": "Export", "алиас (напр. mp)...": "alias (e.g. mp)...", "копирует в подпапку вида": "copies into a subfolder like", "не сохраняется на диск": "not saved to disk", "нет": "no", "подстрока или re:...": "substring or re:...", "слева → справа": "left → right", "справа → слева": "right → left", "текст / *.jpg / re:^IMG_": "text / *.jpg / re:^IMG_", "часть тега": "part of a tag", "элемент": "item", "элемента": "items", "элементов": "items"};
+  const I18N_PATTERNS = [
+    [/^Скопировано: (\d+)$/, "Copied: $1"],
+    [/^Вырезано: (\d+)$/, "Cut: $1"],
+    [/^Найдено: (\d+)$/, "Found: $1"],
+    [/ошибок: (\d+)/g, "errors: $1"],
+    [/^Дубликаты: (\d+) групп\(ы\), (\d+) файл\(ов\)$/, "Duplicates: $1 group(s), $2 file(s)"],
+    [/^Бумажная папка «(.+)»: (\d+)$/, 'Paper folder "$1": $2 items'],
+    [/^В «(.+)»: (\d+)$/, 'In "$1": $2 items'],
+    [/^Не удалось открыть (.+): ([\s\S]+)$/, "Could not open $1: $2"],
+    [/^Группа «(.+)» сохранена$/, 'Group "$1" saved'],
+    [/^Группа «(.+)» открыта$/, 'Group "$1" opened'],
+    [/^Открыть группу: (.+)$/, "Open group: $1"],
+    [/^Удалить группу: (.+)$/, "Delete group: $1"],
+    [/^Достигнут максимум вкладок \((\d+)\)$/, "Maximum tabs reached ($1)"],
+    [/^Ширина подобрана для (\d+) колонок$/, "Widths fitted for $1 columns"],
+    [/^Распаковано: (\d+)$/, "Extracted: $1"],
+    [/^Копирование: /, "Copying: "],
+    [/^Перемещение: /, "Moving: "],
+    [/^Удаление: /, "Deleting: "],
+    [/^Создание папки: /, "Folder creation: "],
+    [/^Создание файла: /, "File creation: "],
+    [/^(.+): (\d+) элемент\(ов\)$/, "$1: $2 item(s)"],
+    [/^(\d+) файл\(ов\)/, "$1 file(s)"],
+    [/^Стёрто: (\d+) файл\(ов\), (\d+) папок/, "Wiped: $1 file(s), $2 folders"],
+    [/^Разложено: (\d+)$/, "Sorted: $1 items"],
+    [/^Отчёт сохранён: (.+) \((\d+)\)$/, "Report saved: $1 ($2 items)"],
+    [/^Не восстановлено: (\d+)/, "Not restored: $1"],
+    [/^Не удалено: (\d+)/, "Not deleted: $1"],
+    [/^Восстановлено: (\d+)$/, "Restored: $1"],
+    [/^Удалено навсегда: (\d+)$/, "Deleted permanently: $1"],
+    [/^Удалить (\d+) элементов(\?)$/, "Delete $1 items$2"],
+    [/^Удалить (\d+) элемента(\?)$/, "Delete $1 items$2"],
+    [/^Удалить (\d+) элемент(\?)$/, "Delete $1 item$2"],
+    [/^Переименовано: (\d+)$/, "Renamed: $1"],
+    [/^Размер скопирован: (\d+) байт$/, "Size copied: $1 bytes"],
+    [/(\d+) сек назад$/, "$1 sec ago"],
+    [/(\d+) мин назад$/, "$1 min ago"],
+    [/(\d+) ч назад$/, "$1 h ago"],
+    [/(\d+) дн назад$/, "$1 d ago"],
+    [/^Текущая: (.+) • в очереди: (\d+) • (.+)$/, "Current: $1 • queued: $2 • $3"],
+    [/^(\d+) в коллекции$/, "$1 in collection"],
+    [/• фильтр:/, "• filter:"],
+    [/^Сортировка: /, "Sort: "],
+    [/^Сбросить вторичную сортировку \((.*)\)$/, "Reset secondary sort ($1)"],
+    [/^Открыть через (.+)$/, "Open with $1"],
+    [/^Вкладка перенесена в (left|right) панель$/, "Tab moved to the $1 pane"],
+    [/^Удалить «(.+)»\?$/, 'Delete "$1"?'],
+    [/^Не удалось /, "Failed to "],
+  ];
+
+  function effectiveLanguage() {
+    const pref = state.uiLanguage || "";
+    if (pref === "ru" || pref === "en") return pref;
+    return (navigator.language || "").toLowerCase().startsWith("ru") ? "ru" : "en";
+  }
+
+  function translateString(text) {
+    if (effectiveLanguage() !== "en" || !text) return text;
+    const m = text.match(/^(\s*)([\s\S]*?)(\s*)$/);
+    const core = m ? m[2] : text;
+    if (!core) return text;
+    if (I18N_EN[core] !== undefined)
+      return (m ? m[1] : "") + I18N_EN[core] + (m ? m[3] : "");
+    let out = core;
+    for (const [re, rep] of I18N_PATTERNS) out = out.replace(re, rep);
+    if (I18N_EN[out] !== undefined) out = I18N_EN[out];
+    return (m ? m[1] : "") + out + (m ? m[3] : "");
+  }
+
+  const i18nTextOriginals = new WeakMap();
+  const i18nAttrOriginals = new WeakMap();
+
+  function i18nSkippable(node) {
+    const el = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+    return !el || el.closest("script, style, textarea, pre, code");
+  }
+
+  function translateElementAttrs(el, en) {
+    if (i18nSkippable(el)) return;
+    for (const attr of ["title", "placeholder", "aria-label"]) {
+      const cur = el.getAttribute(attr);
+      if (cur == null) continue;
+      let store = i18nAttrOriginals.get(el);
+      if (!store) {
+        store = {};
+        i18nAttrOriginals.set(el, store);
+      }
+      if (!(attr in store)) store[attr] = cur;
+      const next = en ? translateString(store[attr]) : store[attr];
+      if (el.getAttribute(attr) !== next) el.setAttribute(attr, next);
+    }
+  }
+
+  function translateTextNode(tn, en) {
+    if (i18nSkippable(tn)) return;
+    if (!i18nTextOriginals.has(tn)) i18nTextOriginals.set(tn, tn.nodeValue);
+    const orig = i18nTextOriginals.get(tn);
+    const cur = tn.nodeValue;
+    if (!en) {
+      if (cur !== orig) tn.nodeValue = orig;
+      return;
+    }
+    if (cur === orig) {
+      const tr = translateString(orig);
+      if (tr !== cur) tn.nodeValue = tr;
+    } else if (cur === translateString(orig)) {
+      // our own write
+    } else {
+      // app set a fresh string on a reused node: adopt it as original
+      i18nTextOriginals.set(tn, cur);
+      const tr = translateString(cur);
+      if (tr !== cur) tn.nodeValue = tr;
+    }
+  }
+
+  function translateDom(root) {
+    if (!root || root.nodeType !== Node.ELEMENT_NODE) return;
+    const en = effectiveLanguage() === "en";
+    const walker = document.createTreeWalker(
+      root,
+      NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT
+    );
+    let node;
+    const textNodes = [];
+    while ((node = walker.nextNode())) {
+      if (node.nodeType === Node.TEXT_NODE) textNodes.push(node);
+      else translateElementAttrs(node, en);
+    }
+    for (const tn of textNodes) translateTextNode(tn, en);
+  }
+
+  let i18nObserver = null;
+  function startI18nObserver() {
+    if (i18nObserver || !window.MutationObserver || !document.body) return;
+    i18nObserver = new MutationObserver((mutations) => {
+      if (effectiveLanguage() !== "en") return;
+      for (const m of mutations) {
+        if (m.type === "characterData") {
+          translateTextNode(m.target, true);
+        } else if (m.type === "attributes") {
+          if (m.target.nodeType === Node.ELEMENT_NODE)
+            translateElementAttrs(m.target, true);
+        } else {
+          for (const added of m.addedNodes) {
+            if (added.nodeType === Node.TEXT_NODE) translateTextNode(added, true);
+            else if (added.nodeType === Node.ELEMENT_NODE) translateDom(added);
+          }
+        }
+      }
+    });
+    i18nObserver.observe(document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ["title", "placeholder", "aria-label"],
+    });
+  }
+
+  function applyLanguage() {
+    const lang = effectiveLanguage();
+    document.documentElement.lang = lang;
+    translateDom(document.body);
+    if (lang === "en") startI18nObserver();
+  }
+
 
   // Surface uncaught JS errors into XRplorer\ui-errors.log next to the
   // session file so silent frontend failures can be diagnosed after the fact.
@@ -10148,6 +10325,7 @@
     $("set-folders-first").checked = state.foldersFirst !== false;
     $("set-show-preview").checked = state.showPreview;
     $("set-theme").value = state.theme;
+    $("set-language").value = state.uiLanguage || "";
     $("set-date-format").value = state.dateFormat || "system";
     $("set-hold-ms").value = String(state.previewHoldMs || 180);
     $("set-pv-autoplay").checked = state.previewAutoplay !== false;
@@ -11421,6 +11599,8 @@
       applyAccentColor();
       applyTogglesToDom();
       state.theme = $("set-theme").value === "light" ? "light" : "dark";
+      state.uiLanguage = $("set-language").value;
+      applyLanguage();
       const newDateFormat = $("set-date-format").value;
       if (newDateFormat !== state.dateFormat) {
         state.dateFormat = newDateFormat;
@@ -13685,6 +13865,7 @@
         wineHotkey: state.wineHotkey,
         smartRules: state.smartRules,
         theme: state.theme,
+        uiLanguage: state.uiLanguage || "",
         syncPanes: state.syncPanes,
         miniTree: state.miniTree,
         branchView: state.branchView,
@@ -15206,6 +15387,7 @@ visibleFiles=${JSON.stringify(files)}`;
     if (typeof saved.findPanelOpen === "boolean") state.findPanelOpen = saved.findPanelOpen;
     if (typeof saved.findAutoSync === "boolean") state.findAutoSync = saved.findAutoSync;
     if (saved.theme === "light" || saved.theme === "dark") state.theme = saved.theme;
+    if (typeof saved.uiLanguage === "string") state.uiLanguage = saved.uiLanguage;
     if (typeof saved.syncPanes === "boolean") state.syncPanes = saved.syncPanes;
     if (typeof saved.miniTree === "boolean") state.miniTree = saved.miniTree;
     if (typeof saved.branchView === "boolean") state.branchView = saved.branchView;
@@ -15592,6 +15774,7 @@ visibleFiles=${JSON.stringify(files)}`;
       invoke("window_state", { mode: "minimized" }).catch(() => {});
     invoke("set_tray_on_close", { on: state.trayOnClose !== false }).catch(() => {});
     applyAccentColor();
+    applyLanguage();
     applyXy4Settings(false);
     if (state.checkUpdatesOnStartup && state.updateUrl) {
       invoke("check_update", { source: state.updateUrl })
