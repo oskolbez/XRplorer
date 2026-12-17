@@ -4,6 +4,7 @@
 //! background, displays it with TrackPopupMenuEx and invokes the chosen verb.
 
 use std::cell::RefCell;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 
 use windows::core::{Interface, PCSTR, PCWSTR};
@@ -14,8 +15,9 @@ use windows::Win32::System::Com::{
 use windows::Win32::UI::Shell::Common::ITEMIDLIST;
 use windows::Win32::UI::Shell::{
     DefSubclassProc, IContextMenu, IContextMenu2, IContextMenu3, IShellFolder,
-    RemoveWindowSubclass, SHBindToParent, SHParseDisplayName, SetWindowSubclass, CMF_EXPLORE,
-    CMF_NORMAL, CMINVOKECOMMANDINFO, CMINVOKECOMMANDINFOEX,
+    RemoveWindowSubclass, SHBindToParent, SHCreateShellItemArrayFromIDLists, SHParseDisplayName,
+    SetWindowSubclass, BHID_SFUIObject, CMF_EXPLORE, CMF_NORMAL, CMINVOKECOMMANDINFO,
+    CMINVOKECOMMANDINFOEX,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreatePopupMenu, DestroyMenu, PostMessageW, SetForegroundWindow, TrackPopupMenuEx,
@@ -36,6 +38,27 @@ thread_local! {
 }
 
 const MENU_SUBCLASS_ID: usize = 0x5258;
+
+fn clear_menu_ctx() {
+    let _ = MENU_CTX3.try_with(|cell| {
+        if let Ok(mut slot) = cell.try_borrow_mut() {
+            *slot = None;
+        }
+    });
+    let _ = MENU_CTX2.try_with(|cell| {
+        if let Ok(mut slot) = cell.try_borrow_mut() {
+            *slot = None;
+        }
+    });
+}
+
+fn free_pidls(pidls: &mut Vec<*mut ITEMIDLIST>) {
+    for pidl in pidls.drain(..) {
+        if !pidl.is_null() {
+            unsafe { CoTaskMemFree(Some(pidl as *const _)) };
+        }
+    }
+}
 
 // Debug helper: prints the items of the popup being initialized together with
 // their screen rectangles so automated tests know where to point the cursor.
@@ -73,24 +96,35 @@ unsafe extern "system" fn menu_subclass_proc(
     _id: usize,
     _data: usize,
 ) -> LRESULT {
-    if matches!(
-        msg,
-        WM_INITMENUPOPUP | WM_DRAWITEM | WM_MEASUREITEM | WM_MENUCHAR
-    ) {
-        #[cfg(debug_assertions)]
-        eprintln!("[rx] subclass got menu msg {msg:#x}");
-        #[cfg(debug_assertions)]
-        if msg == WM_INITMENUPOPUP {
-            log_menu_items(
-                hwnd,
-                windows::Win32::UI::WindowsAndMessaging::HMENU(wparam.0 as *mut std::ffi::c_void),
-            );
-        }
-        let mut result = LRESULT(0);
-        let mut forwarded = false;
-        MENU_CTX3.with(|cell| {
-            if let Some(ctx) = cell.borrow().as_ref() {
-                match ctx.HandleMenuMsg2(msg, wparam, lparam, Some(&mut result)) {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        if matches!(
+            msg,
+            WM_INITMENUPOPUP | WM_DRAWITEM | WM_MEASUREITEM | WM_MENUCHAR
+        ) {
+            #[cfg(debug_assertions)]
+            eprintln!("[rx] subclass got menu msg {msg:#x}");
+            #[cfg(debug_assertions)]
+            if msg == WM_INITMENUPOPUP {
+                log_menu_items(
+                    hwnd,
+                    windows::Win32::UI::WindowsAndMessaging::HMENU(
+                        wparam.0 as *mut std::ffi::c_void,
+                    ),
+                );
+            }
+            // Clone the interface out of the thread-local before calling into
+            // shell code: HandleMenuMsg2 can pump messages and re-enter this
+            // subclass procedure, so holding a RefCell borrow across the COM
+            // call would panic. try_borrow also keeps re-entrancy safe.
+            let ctx3 = MENU_CTX3.with(|cell| {
+                cell.try_borrow()
+                    .ok()
+                    .and_then(|slot| slot.as_ref().cloned())
+            });
+            let mut result = LRESULT(0);
+            let mut forwarded = false;
+            if let Some(ctx) = ctx3 {
+                match unsafe { ctx.HandleMenuMsg2(msg, wparam, lparam, Some(&mut result)) } {
                     Ok(()) => forwarded = true,
                     Err(err) => {
                         #[cfg(debug_assertions)]
@@ -100,28 +134,39 @@ unsafe extern "system" fn menu_subclass_proc(
                     }
                 }
             }
-        });
-        if !forwarded {
-            MENU_CTX2.with(|cell| {
-                if let Some(ctx) = cell.borrow().as_ref() {
-                    if ctx.HandleMenuMsg(msg, wparam, lparam).is_ok() {
+            if !forwarded {
+                let ctx2 = MENU_CTX2.with(|cell| {
+                    cell.try_borrow()
+                        .ok()
+                        .and_then(|slot| slot.as_ref().cloned())
+                });
+                if let Some(ctx) = ctx2 {
+                    if unsafe { ctx.HandleMenuMsg(msg, wparam, lparam) }.is_ok() {
                         forwarded = true;
                     }
                 }
-            });
+            }
+            if forwarded {
+                #[cfg(debug_assertions)]
+                eprintln!("[rx] menu msg {msg:#x} forwarded result={}", result.0);
+                if msg == WM_INITMENUPOPUP {
+                    return LRESULT(0);
+                }
+                if result.0 != 0 {
+                    return result;
+                }
+            }
         }
-        if forwarded {
+        unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
+    }));
+    match result {
+        Ok(result) => result,
+        Err(_) => {
             #[cfg(debug_assertions)]
-            eprintln!("[rx] menu msg {msg:#x} forwarded result={}", result.0);
-            if msg == WM_INITMENUPOPUP {
-                return LRESULT(0);
-            }
-            if result.0 != 0 {
-                return result;
-            }
+            eprintln!("[rx] menu subclass panic on msg {msg:#x}");
+            LRESULT(0)
         }
     }
-    DefSubclassProc(hwnd, msg, wparam, lparam)
 }
 
 /// Shows the shell menu for `paths` at screen coordinates (`x`, `y`).
@@ -129,76 +174,91 @@ unsafe extern "system" fn menu_subclass_proc(
 /// is requested.
 pub fn show(hwnd: HWND, paths: &[PathBuf], x: i32, y: i32, background: bool) {
     let hr = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
-    let _guard = if hr.is_ok() { Some(ComGuard) } else { None };
+    let _guard = hr.is_ok().then_some(ComGuard);
 
     let Ok(menu) = (unsafe { CreatePopupMenu() }) else {
         return;
     };
 
     let mut pidls_to_free: Vec<*mut ITEMIDLIST> = Vec::new();
-    let ctx = if background {
-        paths
-            .first()
-            .and_then(|dir| background_menu(dir, hwnd, &mut pidls_to_free))
-    } else {
-        items_menu(paths, hwnd, &mut pidls_to_free)
-    };
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let ctx = if background {
+            paths
+                .first()
+                .and_then(|dir| background_menu(dir, hwnd, &mut pidls_to_free))
+        } else {
+            items_menu(paths, hwnd, &mut pidls_to_free)
+        };
 
-    if let Some(ctx) = ctx {
-        let query = unsafe { ctx.QueryContextMenu(menu, 0, 1, 0x7FFF, CMF_NORMAL | CMF_EXPLORE) };
-        if query.is_ok() {
-            unsafe {
-                let _ = SetForegroundWindow(hwnd);
-            }
-            let menu3 = ctx.cast::<IContextMenu3>().ok();
-            let menu2 = if menu3.is_none() {
-                ctx.cast::<IContextMenu2>().ok()
-            } else {
-                None
-            };
-            MENU_CTX3.with(|cell| *cell.borrow_mut() = menu3);
-            MENU_CTX2.with(|cell| *cell.borrow_mut() = menu2);
-            #[cfg(debug_assertions)]
-            eprintln!(
-                "[rx] menu ctx3={} ctx2={}",
-                MENU_CTX3.with(|cell| cell.borrow().is_some()),
-                MENU_CTX2.with(|cell| cell.borrow().is_some())
-            );
-            let subclassed =
-                unsafe { SetWindowSubclass(hwnd, Some(menu_subclass_proc), MENU_SUBCLASS_ID, 0) };
-            #[cfg(debug_assertions)]
-            eprintln!("[rx] subclass installed={}", subclassed.as_bool());
-            #[cfg(not(debug_assertions))]
-            let _ = subclassed;
-            let command = unsafe {
-                TrackPopupMenuEx(
-                    menu,
-                    (TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_LEFTALIGN).0,
-                    x,
-                    y,
-                    hwnd,
-                    None,
-                )
-            };
-            let _ =
-                unsafe { RemoveWindowSubclass(hwnd, Some(menu_subclass_proc), MENU_SUBCLASS_ID) };
-            MENU_CTX3.with(|cell| *cell.borrow_mut() = None);
-            MENU_CTX2.with(|cell| *cell.borrow_mut() = None);
-            unsafe {
-                let _ = PostMessageW(hwnd, WM_NULL, WPARAM(0), LPARAM(0));
-            }
-            let command = command.0 as u32;
-            if command != 0 {
-                invoke(&ctx, hwnd, command);
+        if let Some(ctx) = ctx {
+            let query =
+                unsafe { ctx.QueryContextMenu(menu, 0, 1, 0x7FFF, CMF_NORMAL | CMF_EXPLORE) };
+            if query.is_ok() {
+                unsafe {
+                    let _ = SetForegroundWindow(hwnd);
+                }
+                let menu3 = ctx.cast::<IContextMenu3>().ok();
+                let menu2 = if menu3.is_none() {
+                    ctx.cast::<IContextMenu2>().ok()
+                } else {
+                    None
+                };
+                let _ = MENU_CTX3.try_with(|cell| {
+                    if let Ok(mut slot) = cell.try_borrow_mut() {
+                        *slot = menu3;
+                    }
+                });
+                let _ = MENU_CTX2.try_with(|cell| {
+                    if let Ok(mut slot) = cell.try_borrow_mut() {
+                        *slot = menu2;
+                    }
+                });
+                #[cfg(debug_assertions)]
+                eprintln!(
+                    "[rx] menu ctx3={} ctx2={}",
+                    MENU_CTX3.with(|cell| cell.try_borrow().ok().map_or(false, |c| c.is_some())),
+                    MENU_CTX2.with(|cell| cell.try_borrow().ok().map_or(false, |c| c.is_some()))
+                );
+                let subclassed = unsafe {
+                    SetWindowSubclass(hwnd, Some(menu_subclass_proc), MENU_SUBCLASS_ID, 0)
+                };
+                #[cfg(debug_assertions)]
+                eprintln!("[rx] subclass installed={}", subclassed.as_bool());
+                #[cfg(not(debug_assertions))]
+                let _ = subclassed;
+                let command = unsafe {
+                    TrackPopupMenuEx(
+                        menu,
+                        (TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_LEFTALIGN).0,
+                        x,
+                        y,
+                        hwnd,
+                        None,
+                    )
+                };
+                let _ = unsafe {
+                    RemoveWindowSubclass(hwnd, Some(menu_subclass_proc), MENU_SUBCLASS_ID)
+                };
+                clear_menu_ctx();
+                unsafe {
+                    let _ = PostMessageW(hwnd, WM_NULL, WPARAM(0), LPARAM(0));
+                }
+                let command = command.0 as u32;
+                if command != 0 {
+                    invoke(&ctx, hwnd, command);
+                }
             }
         }
-    }
+        // `ctx` (and any IContextMenu2/3 cast) drops here, before the PIDLs
+        // it may reference are released below.
+    }));
 
-    unsafe {
-        let _ = DestroyMenu(menu);
-    }
-    for pidl in pidls_to_free {
-        unsafe { CoTaskMemFree(Some(pidl as *const _)) };
+    clear_menu_ctx();
+    let _ = unsafe { DestroyMenu(menu) };
+    free_pidls(&mut pidls_to_free);
+    if result.is_err() {
+        #[cfg(debug_assertions)]
+        eprintln!("[rx] shell context menu panicked");
     }
 }
 
@@ -213,7 +273,9 @@ fn invoke(ctx: &IContextMenu, hwnd: HWND, command: u32) {
         nShow: SW_SHOWNORMAL.0,
         ..Default::default()
     };
-    let _ = unsafe { ctx.InvokeCommand(&info as *const _ as *const CMINVOKECOMMANDINFO) };
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        let _ = unsafe { ctx.InvokeCommand(&info as *const _ as *const CMINVOKECOMMANDINFO) };
+    }));
 }
 
 pub(crate) fn parse_pidl(path: &Path) -> Option<*mut ITEMIDLIST> {
@@ -238,47 +300,85 @@ fn items_menu(
     items_ui_object(paths, hwnd, to_free)
 }
 
-/// Creates a shell UI object (IContextMenu, IDataObject, ...) for `paths`,
-/// which must share the same parent folder. Full pidls are appended to
-/// `to_free` (caller frees them). Child pidls from `SHBindToParent` are
-/// caller-owned too and are freed here once the object is created.
+/// Creates a shell UI object (IContextMenu, IDataObject, ...) for `paths`.
+///
+/// Full PIDLs are appended to `to_free` (caller frees them with
+/// `CoTaskMemFree`). The child pointer returned by `SHBindToParent` is an
+/// interior pointer into the full PIDL, NOT a separately allocated block: it
+/// must never be passed to `CoTaskMemFree`. Doing so corrupts the heap and
+/// used to crash the app on right-click.
+///
+/// Paths from the same parent folder go through `IShellFolder::GetUIObjectOf`;
+/// mixed-parent selections fall back to
+/// `SHCreateShellItemArrayFromIDLists` + `IShellItemArray::BindToHandler`.
 pub(crate) fn items_ui_object<T: windows::core::Interface>(
     paths: &[PathBuf],
     hwnd: HWND,
     to_free: &mut Vec<*mut ITEMIDLIST>,
 ) -> Option<T> {
+    if paths.is_empty() {
+        return None;
+    }
+
+    let mut full_pidls: Vec<*const ITEMIDLIST> = Vec::with_capacity(paths.len());
     let mut children: Vec<*const ITEMIDLIST> = Vec::with_capacity(paths.len());
     let mut parent: Option<IShellFolder> = None;
-    let mut complete = true;
+    let mut same_parent = true;
+    let mut first_parent: Option<(*const u8, usize)> = None;
 
     for path in paths {
         let Some(pidl) = parse_pidl(path) else {
-            complete = false;
-            break;
+            return None;
         };
         to_free.push(pidl);
         let mut child: *mut ITEMIDLIST = std::ptr::null_mut();
         let Ok(folder) = (unsafe { SHBindToParent(pidl, Some(&mut child)) }) else {
-            complete = false;
-            break;
+            return None;
         };
+        if child.is_null() {
+            return None;
+        }
+        let offset = (child as usize).saturating_sub(pidl as usize);
+        if offset == 0 {
+            return None;
+        }
+        // The bytes of the full PIDL before `child` are exactly the parent
+        // PIDL prefix (including its terminator), so equal prefixes mean the
+        // items share a parent folder.
+        let prefix_ptr = pidl as *const u8;
+        match first_parent {
+            None => first_parent = Some((prefix_ptr, offset)),
+            Some((first_ptr, first_len)) => {
+                if first_len != offset {
+                    same_parent = false;
+                } else {
+                    let first = unsafe { std::slice::from_raw_parts(first_ptr, first_len) };
+                    let current = unsafe { std::slice::from_raw_parts(prefix_ptr, offset) };
+                    if first != current {
+                        same_parent = false;
+                    }
+                }
+            }
+        }
         if parent.is_none() {
             parent = Some(folder);
         }
-        children.push(child as *const _);
+        full_pidls.push(pidl as *const ITEMIDLIST);
+        children.push(child as *const ITEMIDLIST);
     }
 
-    let result = if complete {
-        parent.and_then(|folder| unsafe { folder.GetUIObjectOf(hwnd, &children, None).ok() })
-    } else {
-        None
-    };
-    for child in children {
-        if !child.is_null() {
-            unsafe { CoTaskMemFree(Some(child as *const _)) };
+    if same_parent {
+        if let Some(folder) = parent.as_ref() {
+            if let Ok(obj) = unsafe { folder.GetUIObjectOf(hwnd, &children, None) } {
+                return Some(obj);
+            }
         }
     }
-    result
+
+    // Mixed parents (or GetUIObjectOf failed): ask the shell item array for
+    // the combined UI object.
+    let array = unsafe { SHCreateShellItemArrayFromIDLists(&full_pidls) }.ok()?;
+    unsafe { array.BindToHandler(None, &BHID_SFUIObject) }.ok()
 }
 
 fn background_menu(
@@ -290,10 +390,10 @@ fn background_menu(
     to_free.push(pidl);
     let mut child: *mut ITEMIDLIST = std::ptr::null_mut();
     let parent: IShellFolder = unsafe { SHBindToParent(pidl, Some(&mut child)) }.ok()?;
-    let bound = unsafe { parent.BindToObject(child, None) };
-    if !child.is_null() {
-        unsafe { CoTaskMemFree(Some(child as *const _)) };
+    if child.is_null() {
+        return None;
     }
-    let folder: IShellFolder = bound.ok()?;
+    // `child` is borrowed from `pidl`; do not free it.
+    let folder: IShellFolder = unsafe { parent.BindToObject(child, None) }.ok()?;
     unsafe { folder.CreateViewObject(hwnd).ok() }
 }

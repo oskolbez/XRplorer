@@ -856,6 +856,10 @@ html, body {
   outline: none;
   padding: 8px;
 }
+.file-view img,
+.file-view [data-index] {
+  -webkit-user-drag: none;
+}
 .file-view.drag-over {
   outline: 2px dashed var(--accent);
   outline-offset: -4px;
@@ -3137,11 +3141,7 @@ body.vertical-grid .details-row .dcol {
   font-size: var(--font-mono-size);
 }
 
-/* XY4: dual pane shade, tabs, filters, thumbnails, features */
-body.shade-inactive #pane-left:not(.active),
-body.shade-inactive #pane-right:not(.active) {
-  filter: brightness(0.72);
-}
+/* XY4: dual pane tabs, filters, thumbnails, features */
 body.tab-selected-bold .tab.active .tab-title {
   font-weight: 700;
 }

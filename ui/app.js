@@ -460,7 +460,6 @@
     tabYellowHighlight: false,
     tabAutosaveTabsets: false,
     tabHomeRestoresLayout: false,
-    dpShadeInactive: true,
     dpTabKey: "panes",
     dpResizeMode: "both",
     dpKeepFirst: false,
@@ -928,6 +927,8 @@
     tabAutoSelectKey = null;
   }
   let treeSectionDrag = null;
+  let filePointerDrag = null;
+  let suppressViewClick = false;
   let hotkeyCapture = null;
 
   // Folder sizes are computed in the background, two at a time, and cached
@@ -4918,7 +4919,6 @@
       card.appendChild(cb);
     }
     card.dataset.index = String(index);
-    card.draggable = state.buByThumb !== false;
     card.title = entry.path;
     const cardFilter = colorForEntry(entry);
     if (cardFilter) card.classList.add("filter-" + cardFilter);
@@ -5039,7 +5039,6 @@
       (pane.selected.has(entry.path) ? " selected" : "") +
       (pane.focusIndex === index ? " focused" : "");
     row.dataset.index = String(index);
-    row.draggable = true;
     row.title = entry.path;
     const rowFilter = colorForEntry(entry);
     if (rowFilter) row.classList.add("filter-" + rowFilter);
@@ -7269,8 +7268,8 @@
     return textPaths.filter((p) => /^[a-zA-Z]:[\\/]|^\\\\/.test(p));
   }
 
-  async function handleDropInto(destDir, isCopy, e) {
-    const sources = extractDropPaths(e);
+  async function handleDropInto(destDir, isCopy, e, explicitSources = null) {
+    const sources = explicitSources || extractDropPaths(e);
     if (!sources.length) return;
     if (e && !e.ctrlKey && !e.shiftKey && !isCopy) {
       const driveOf = (p) => {
@@ -7298,6 +7297,172 @@
       if (!ok) return;
     }
     await transferWithConflicts(isCopy ? "copy" : "move", sources, destDir);
+  }
+
+  // ---------------------------------------------------------------- File drag & drop
+  // File items use pointer-based dragging instead of HTML5 DnD. Chromium
+  // owns the HTML5 drag session while it runs, which would prevent starting
+  // the native OLE drag-out until the HTML5 drag ends. With pointer tracking
+  // we can perform internal drops ourselves and switch to DoDragDrop as soon
+  // as the pointer leaves the viewport (or Alt is held).
+  function isOutsideViewport(x, y) {
+    return (
+      x < 0 ||
+      y < 0 ||
+      x >= window.innerWidth ||
+      y >= window.innerHeight
+    );
+  }
+
+  function startNativeFileDrag(sources) {
+    if (!sources || !sources.length) return;
+    state.dragPayload = null;
+    if (state.dragShowStatus !== false) elStatusThumbs.textContent = "";
+    invoke("drag_out", { paths: sources }).catch((err) =>
+      toast(err.message, "error")
+    );
+  }
+
+  function fileDropTargetAt(x, y) {
+    const el = document.elementFromPoint(x, y);
+    if (!el || !el.closest) return null;
+    const tabEl = el.closest(".tab");
+    if (tabEl && tabEl.dataset.tabId) {
+      const barId = tabEl.closest(".tab-bar")?.id || "";
+      const paneName = barId === "tabs-right" ? "right" : "left";
+      const tab = state.panes[paneName].tabs.find((t) => t.id === tabEl.dataset.tabId);
+      if (tab)
+        return {
+          kind: "tab",
+          destDir: tab.path,
+          el: tabEl,
+          tabPane: paneName,
+          tabId: tab.id,
+        };
+    }
+    const treeRow = el.closest(".tree-row");
+    if (treeRow) {
+      if (treeRow.dataset.kind === "paper") {
+        const paperId =
+          treeRow.dataset.paperId ||
+          String(treeRow.dataset.path || "").replace(/^paper:\/\//, "");
+        if (paperId) return { kind: "paper", paperId, el: treeRow };
+      } else if (treeRow.dataset.path && treeRow.dataset.kind !== "file") {
+        return { kind: "tree", destDir: treeRow.dataset.path, el: treeRow };
+      }
+    }
+    const stackEl = el.closest("#btn-drop-stack");
+    if (stackEl) return { kind: "dropstack", el: stackEl };
+    const view = el.closest(".file-view");
+    if (view) {
+      const paneName = view.id === "view-right" ? "right" : "left";
+      const itemEl = el.closest("[data-index]");
+      const vc = state.panes[paneName].vc;
+      const entry = itemEl && vc ? vc.items[Number(itemEl.dataset.index)] : null;
+      const destDir =
+        entry && entry.isDir ? entry.path : activeTab(paneName)?.path || "";
+      if (!destDir) return null;
+      return {
+        kind: "view",
+        paneName,
+        destDir,
+        el: entry && entry.isDir ? itemEl : view,
+      };
+    }
+    return null;
+  }
+
+  async function performFileDropOnTarget(target, sources, e) {
+    if (!target || !sources || !sources.length) return;
+    if (target.kind === "dropstack") {
+      addToDropStack(sources);
+      return;
+    }
+    if (target.kind === "paper") {
+      addPathsToPaperFolder(target.paperId, sources);
+      return;
+    }
+    if (!target.destDir) return;
+    await handleDropInto(target.destDir, !!(e && e.ctrlKey), e, sources);
+  }
+
+  function updateFileDropHighlight(target) {
+    const d = filePointerDrag;
+    if (!d) return;
+    const nextEl = target?.el || null;
+    if (d.highlightEl !== nextEl) {
+      if (d.highlightEl) d.highlightEl.classList.remove("drag-over");
+      if (nextEl) nextEl.classList.add("drag-over");
+      d.highlightEl = nextEl;
+    }
+    if (target?.kind === "tab") {
+      const paneName = target.tabPane;
+      const pane = state.panes[paneName];
+      if (
+        state.tabDragAutoSelect !== false &&
+        target.tabId !== pane.activeTabId &&
+        (paneName === state.activePane || state.tabDragInactivePane !== false)
+      ) {
+        const key = paneName + ":" + target.tabId;
+        if (tabAutoSelectKey !== key) {
+          clearTabAutoSelect();
+          tabAutoSelectKey = key;
+          const delay = Math.max(0, Number(state.tabDragDelayMs) || 1000);
+          tabAutoSelectTimer = setTimeout(() => {
+            clearTabAutoSelect();
+            switchToTab(paneName, target.tabId);
+          }, delay);
+        }
+      } else {
+        clearTabAutoSelect();
+      }
+    } else {
+      clearTabAutoSelect();
+    }
+  }
+
+  function stopFilePointerDrag() {
+    const d = filePointerDrag;
+    if (!d) return null;
+    filePointerDrag = null;
+    if (d.highlightEl) {
+      d.highlightEl.classList.remove("drag-over");
+      d.highlightEl = null;
+    }
+    clearTabAutoSelect();
+    if (d.active) {
+      if (d.captureEl && d.captureEl.hasPointerCapture?.(d.pointerId)) {
+        try {
+          d.captureEl.releasePointerCapture(d.pointerId);
+        } catch (_) {}
+      }
+      if (state.dragShowStatus !== false) elStatusThumbs.textContent = "";
+      state.dragPayload = null;
+      suppressViewClick = true;
+      setTimeout(() => {
+        suppressViewClick = false;
+      }, 120);
+    }
+    return d;
+  }
+
+  function activateFilePointerDrag(e) {
+    const d = filePointerDrag;
+    if (!d || d.active) return;
+    d.active = true;
+    cancelHoldTimers();
+    if (isOutsideViewport(e.clientX, e.clientY) || e.altKey) {
+      const sources = d.sources;
+      stopFilePointerDrag();
+      startNativeFileDrag(sources);
+      return;
+    }
+    try {
+      if (d.captureEl?.setPointerCapture) d.captureEl.setPointerCapture(d.pointerId);
+    } catch (_) {}
+    if (state.dragShowStatus !== false)
+      elStatusThumbs.textContent = `Перетаскивание: ${d.sources.length}`;
+    updateFileDropHighlight(fileDropTargetAt(e.clientX, e.clientY));
   }
 
   async function goBack() {
@@ -7806,9 +7971,14 @@
   let revealedTreePath = "";
 
   // Expands and loads the tree branch leading to `path` so the current folder
-  // is always visible in the tree (both normal and mini tree modes).
+  // is always visible in the tree (both normal and mini tree modes), unless
+  // the user disabled automatic tree expansion to the active folder.
   async function ensureTreeBranch(path) {
     if (!path) return;
+    if (state.startupExpandTree === false) {
+      renderTree();
+      return;
+    }
     if (path !== revealedTreePath) {
       revealedTreePath = path;
       for (const dir of pathChain(path)) {
@@ -8472,6 +8642,7 @@
     });
 
     row.dataset.kind = node.paperId ? "paper" : node.isFile ? "file" : "dir";
+    if (node.paperId) row.dataset.paperId = node.paperId;
     row.dataset.catalog = node.isCatalog ? "1" : "0";
 
     elTreeRoot.appendChild(row);
@@ -10195,7 +10366,6 @@
     "tabYellowHighlight",
     "tabAutosaveTabsets",
     "tabHomeRestoresLayout",
-    "dpShadeInactive",
     "dpTabKey",
     "dpResizeMode",
     "dpKeepFirst",
@@ -10546,7 +10716,6 @@
     $("set-tab-yellow").checked = !!state.tabYellowHighlight;
     $("set-tab-autosave-tabsets").checked = !!state.tabAutosaveTabsets;
     $("set-tab-home-layout").checked = !!state.tabHomeRestoresLayout;
-    $("set-dp-shade").checked = state.dpShadeInactive === true;
     $("set-dp-tabkey").value = state.dpTabKey || "panes";
     $("set-dp-resize").value = state.dpResizeMode || "both";
     $("set-dp-keep-first").checked = !!state.dpKeepFirst;
@@ -11564,7 +11733,6 @@
       state.tabYellowHighlight = $("set-tab-yellow").checked;
       state.tabAutosaveTabsets = $("set-tab-autosave-tabsets").checked;
       state.tabHomeRestoresLayout = $("set-tab-home-layout").checked;
-      state.dpShadeInactive = $("set-dp-shade").checked;
       state.dpTabKey = $("set-dp-tabkey").value;
       state.dpResizeMode = $("set-dp-resize").value;
       state.dpKeepFirst = $("set-dp-keep-first").checked;
@@ -13176,12 +13344,95 @@
   window.addEventListener("blur", () => {
     // Do not close an active hold-preview here: showing the (no-activate)
     // overlay can itself produce a blur, which used to make it blink once.
+    if (filePointerDrag) stopFilePointerDrag();
     state.dragPayload = null;
     cancelHoldTimers();
     // Showing the hold overlay blurs this window; a synthetic mouseup
     // here would close it instantly (blink). Only unstick plain drags.
     if (!holdActive) window.dispatchEvent(new MouseEvent("mouseup"));
   });
+
+  window.addEventListener(
+    "pointermove",
+    (e) => {
+      const d = filePointerDrag;
+      if (!d || e.pointerId !== d.pointerId) return;
+      if (!d.active) {
+        if ((e.buttons & 1) === 0) {
+          stopFilePointerDrag();
+          return;
+        }
+        if (
+          Math.abs(e.clientX - d.startX) <= 6 &&
+          Math.abs(e.clientY - d.startY) <= 6
+        )
+          return;
+        activateFilePointerDrag(e);
+        return;
+      }
+      if ((e.buttons & 1) === 0) {
+        stopFilePointerDrag();
+        return;
+      }
+      if (isOutsideViewport(e.clientX, e.clientY)) {
+        const sources = d.sources;
+        stopFilePointerDrag();
+        startNativeFileDrag(sources);
+        return;
+      }
+      if (e.cancelable) e.preventDefault();
+      updateFileDropHighlight(fileDropTargetAt(e.clientX, e.clientY));
+    },
+    true
+  );
+
+  window.addEventListener(
+    "pointerup",
+    (e) => {
+      const d = filePointerDrag;
+      if (!d || e.pointerId !== d.pointerId) return;
+      if (!d.active) {
+        stopFilePointerDrag();
+        return;
+      }
+      const outside = isOutsideViewport(e.clientX, e.clientY);
+      const target = outside ? null : fileDropTargetAt(e.clientX, e.clientY);
+      const sources = d.sources;
+      stopFilePointerDrag();
+      if (outside) return;
+      if (target) performFileDropOnTarget(target, sources, e);
+    },
+    true
+  );
+
+  window.addEventListener(
+    "pointercancel",
+    (e) => {
+      if (filePointerDrag && e.pointerId === filePointerDrag.pointerId)
+        stopFilePointerDrag();
+    },
+    true
+  );
+
+  window.addEventListener(
+    "lostpointercapture",
+    (e) => {
+      if (filePointerDrag && e.pointerId === filePointerDrag.pointerId)
+        stopFilePointerDrag();
+    },
+    true
+  );
+
+  window.addEventListener(
+    "click",
+    (e) => {
+      if (!suppressViewClick) return;
+      suppressViewClick = false;
+      e.preventDefault();
+      e.stopPropagation();
+    },
+    true
+  );
 
   // ---------------------------------------------------------------- View events
   async function showFolderContentsMenu(path, x, y) {
@@ -13320,6 +13571,7 @@
     });
 
     view.addEventListener("click", (e) => {
+      if (suppressViewClick) return;
       const el = e.target.closest("[data-index]");
       if (!el) return;
       handleItemClick(paneName, Number(el.dataset.index), e);
@@ -13417,42 +13669,38 @@
 
     view.addEventListener("keydown", (e) => handleViewKey(paneName, e));
 
-    view.addEventListener("dragstart", (e) => {
-      if (state.disallowDragFromList) {
-        e.preventDefault();
-        return;
-      }
-      cancelHoldTimers();
+    view.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 || e.isPrimary === false) return;
+      if (state.disallowDragFromList) return;
+      if (filePointerDrag) return;
+      if (e.target.closest(".cb-select, .details-head")) return;
       const el = e.target.closest("[data-index]");
       const vc = state.panes[paneName].vc;
       if (!el || !vc) return;
       const entry = vc.items[Number(el.dataset.index)];
       if (!entry) return;
+      if (vc.mode === "thumbs" && state.buByThumb === false) return;
       const pane = state.panes[paneName];
       const sources = pane.selected.has(entry.path)
         ? Array.from(pane.selected)
         : [entry.path];
-
-      // Alt+drag hands the items to the native shell drag (other apps),
-      // while a plain drag stays inside XRplorer (HTML5 DnD).
-      if (e.altKey) {
-        e.preventDefault();
-        state.dragPayload = null;
-        invoke("drag_out", { paths: sources }).catch((err) =>
-          toast(err.message, "error")
-        );
-        return;
-      }
-
-      state.dragPayload = { kind: "files", fromPane: paneName, sources };
-      if (state.dragShowStatus !== false)
-        elStatusThumbs.textContent = `Перетаскивание: ${sources.length}`;
-      e.dataTransfer.effectAllowed = "copyMove";
-      e.dataTransfer.setData("text/plain", sources.join("\n"));
+      filePointerDrag = {
+        paneName,
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        sources,
+        view,
+        captureEl: view,
+        active: false,
+        highlightEl: null,
+      };
     });
-    view.addEventListener("dragend", () => {
-      state.dragPayload = null;
-      if (state.dragShowStatus !== false) elStatusThumbs.textContent = "";
+
+    // File drags are handled by the pointer gesture above; prevent Chromium
+    // from starting an HTML5 drag session that would swallow mouse events.
+    view.addEventListener("dragstart", (e) => {
+      e.preventDefault();
     });
 
     view.addEventListener("dragover", (e) => {
@@ -13826,7 +14074,6 @@
         tabYellowHighlight: state.tabYellowHighlight,
         tabAutosaveTabsets: state.tabAutosaveTabsets,
         tabHomeRestoresLayout: state.tabHomeRestoresLayout,
-        dpShadeInactive: state.dpShadeInactive,
         dpTabKey: state.dpTabKey,
         dpResizeMode: state.dpResizeMode,
         dpKeepFirst: state.dpKeepFirst,
@@ -15353,7 +15600,6 @@ visibleFiles=${JSON.stringify(files)}`;
     if (typeof saved.tabYellowHighlight === "boolean") state.tabYellowHighlight = saved.tabYellowHighlight;
     if (typeof saved.tabAutosaveTabsets === "boolean") state.tabAutosaveTabsets = saved.tabAutosaveTabsets;
     if (typeof saved.tabHomeRestoresLayout === "boolean") state.tabHomeRestoresLayout = saved.tabHomeRestoresLayout;
-    if (typeof saved.dpShadeInactive === "boolean") state.dpShadeInactive = saved.dpShadeInactive;
     if (typeof saved.dpTabKey === "string") state.dpTabKey = saved.dpTabKey;
     if (typeof saved.dpResizeMode === "string") state.dpResizeMode = saved.dpResizeMode;
     if (typeof saved.dpKeepFirst === "boolean") state.dpKeepFirst = saved.dpKeepFirst;
@@ -15596,7 +15842,6 @@ visibleFiles=${JSON.stringify(files)}`;
     if (state.nameColMinWidth > 0)
       root.setProperty("--name-col-min", state.nameColMinWidth + "px");
     else root.removeProperty("--name-col-min");
-    document.body.classList.toggle("shade-inactive", state.dpShadeInactive !== false);
     document.body.classList.toggle("tab-selected-bold", state.tabSelectedBold === true);
     document.body.classList.toggle("tab-yellow", !!state.tabYellowHighlight);
     document.body.classList.toggle("tab-classic", state.tabVisualStyle === "classic");
