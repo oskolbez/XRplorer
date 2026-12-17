@@ -7928,6 +7928,7 @@
   });
 
   onEvent("refresh-all", () => refreshBothPanes(true));
+  onEvent("shell-rename", () => renameSelected());
   onEvent("agent-navigate", async (ev) => {
     try {
       if (ev?.fromSecondInstance && state.cliPathNewTab)

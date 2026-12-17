@@ -1187,7 +1187,9 @@ fn main() {
                 let scale = window.scale_factor();
                 let px = origin.x.saturating_add((x * scale).round() as i32);
                 let py = origin.y.saturating_add((y * scale).round() as i32);
-                shell_menu::show(hwnd, &paths, px, py, background);
+                if shell_menu::show(hwnd, &paths, px, py, background) {
+                    let _ = webview.evaluate_script("window.__rxEvent(\"shell-rename\", {});");
+                }
             }
             Event::UserEvent(UserEvent::DragOut { paths }) => {
                 use tao::platform::windows::WindowExtWindows;

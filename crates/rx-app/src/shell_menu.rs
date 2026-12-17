@@ -16,8 +16,8 @@ use windows::Win32::UI::Shell::Common::ITEMIDLIST;
 use windows::Win32::UI::Shell::{
     DefSubclassProc, IContextMenu, IContextMenu2, IContextMenu3, IShellFolder,
     RemoveWindowSubclass, SHBindToParent, SHCreateShellItemArrayFromIDLists, SHParseDisplayName,
-    SetWindowSubclass, BHID_SFUIObject, CMF_EXPLORE, CMF_NORMAL, CMINVOKECOMMANDINFO,
-    CMINVOKECOMMANDINFOEX,
+    SetWindowSubclass, BHID_SFUIObject, CMF_CANRENAME, CMF_EXPLORE, CMF_NORMAL,
+    CMINVOKECOMMANDINFO, CMINVOKECOMMANDINFOEX, GCS_VERBA, GCS_VERBW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreatePopupMenu, DestroyMenu, PostMessageW, SetForegroundWindow, TrackPopupMenuEx,
@@ -171,16 +171,18 @@ unsafe extern "system" fn menu_subclass_proc(
 
 /// Shows the shell menu for `paths` at screen coordinates (`x`, `y`).
 /// When `background` is true, `paths[0]` is the folder whose background menu
-/// is requested.
-pub fn show(hwnd: HWND, paths: &[PathBuf], x: i32, y: i32, background: bool) {
+/// is requested. Returns `true` if the user chose the shell "rename" verb
+/// (which the host UI handles with inline rename).
+pub fn show(hwnd: HWND, paths: &[PathBuf], x: i32, y: i32, background: bool) -> bool {
     let hr = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
     let _guard = hr.is_ok().then_some(ComGuard);
 
     let Ok(menu) = (unsafe { CreatePopupMenu() }) else {
-        return;
+        return false;
     };
 
     let mut pidls_to_free: Vec<*mut ITEMIDLIST> = Vec::new();
+    let mut wants_rename = false;
     let result = catch_unwind(AssertUnwindSafe(|| {
         let ctx = if background {
             paths
@@ -191,8 +193,8 @@ pub fn show(hwnd: HWND, paths: &[PathBuf], x: i32, y: i32, background: bool) {
         };
 
         if let Some(ctx) = ctx {
-            let query =
-                unsafe { ctx.QueryContextMenu(menu, 0, 1, 0x7FFF, CMF_NORMAL | CMF_EXPLORE) };
+            let flags = CMF_NORMAL | CMF_EXPLORE | if !background { CMF_CANRENAME } else { 0 };
+            let query = unsafe { ctx.QueryContextMenu(menu, 0, 1, 0x7FFF, flags) };
             if query.is_ok() {
                 unsafe {
                     let _ = SetForegroundWindow(hwnd);
@@ -245,7 +247,11 @@ pub fn show(hwnd: HWND, paths: &[PathBuf], x: i32, y: i32, background: bool) {
                 }
                 let command = command.0 as u32;
                 if command != 0 {
-                    invoke(&ctx, hwnd, command);
+                    if !background && is_rename_verb(&ctx, command) {
+                        wants_rename = true;
+                    } else {
+                        invoke(&ctx, hwnd, command);
+                    }
                 }
             }
         }
@@ -260,6 +266,44 @@ pub fn show(hwnd: HWND, paths: &[PathBuf], x: i32, y: i32, background: bool) {
         #[cfg(debug_assertions)]
         eprintln!("[rx] shell context menu panicked");
     }
+    wants_rename
+}
+
+fn is_rename_verb(ctx: &IContextMenu, command: u32) -> bool {
+    let offset = command.saturating_sub(1) as usize;
+    let mut wide = [0u16; 64];
+    let ok_w = unsafe {
+        ctx.GetCommandString(
+            offset,
+            GCS_VERBW,
+            None,
+            windows::core::PSTR(wide.as_mut_ptr() as *mut u8),
+            wide.len() as u32,
+        )
+    }
+    .is_ok();
+    if ok_w {
+        let end = wide.iter().position(|&c| c == 0).unwrap_or(wide.len());
+        let verb = String::from_utf16_lossy(&wide[..end]);
+        return verb.eq_ignore_ascii_case("rename");
+    }
+    let mut ansi = [0u8; 64];
+    let ok_a = unsafe {
+        ctx.GetCommandString(
+            offset,
+            GCS_VERBA,
+            None,
+            windows::core::PSTR(ansi.as_mut_ptr()),
+            ansi.len() as u32,
+        )
+    }
+    .is_ok();
+    if ok_a {
+        let end = ansi.iter().position(|&c| c == 0).unwrap_or(ansi.len());
+        let verb = String::from_utf8_lossy(&ansi[..end]);
+        return verb.eq_ignore_ascii_case("rename");
+    }
+    false
 }
 
 fn invoke(ctx: &IContextMenu, hwnd: HWND, command: u32) {
