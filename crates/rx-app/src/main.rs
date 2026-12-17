@@ -15,6 +15,7 @@ mod shell_drag;
 mod shell_menu;
 mod update;
 mod version_info;
+mod webview_resize;
 mod wine_hook;
 
 use agent_bridge::{start_agent_bridge, UiSnapshot};
@@ -807,6 +808,9 @@ fn main() {
     let window = WindowBuilder::new()
         .with_title("XRplorer")
         .with_inner_size(tao::dpi::LogicalSize::new(1440.0, 860.0))
+        // Exposed client area is painted with this color while the WebView2
+        // child catches up during a resize (see `webview_resize`).
+        .with_background_color(webview_resize::BACKGROUND_RGBA)
         .with_visible(false)
         .build(&event_loop)
         .expect("Failed to create window");
@@ -990,6 +994,7 @@ fn main() {
         .with_url("http://rx.localhost/index.html")
         .build(&window)
         .expect("Failed to build WebView2");
+    webview_resize::install(&window);
 
     // Separate transparent always-on-top window for the Hold-LMB preview.
     // The main window (and the taskbar) are never resized or hidden.

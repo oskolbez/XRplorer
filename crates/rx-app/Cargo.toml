@@ -19,6 +19,7 @@ tray-icon = { version = "0.28", default-features = false }
 windows = { version = "0.58", features = [
     "implement",
     "Win32_Foundation",
+    "Win32_Graphics_Gdi",
     "Win32_Security",
     "Win32_Security_Authorization",
     "Win32_Storage_FileSystem",
