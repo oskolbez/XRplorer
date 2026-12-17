@@ -4,13 +4,13 @@
 ; stage\rx-mcp.exe, stage\WebView2Loader.dll, stage\download-ffmpeg.ps1.
 
 #define MyAppName "XRplorer"
-#define MyAppVersion "0.1.2"
+#define MyAppVersion "0.1.3"
 #define MyAppExeName "rx-app.exe"
 
 [Setup]
 AppId={{9F3C2A7E-5B4D-4E8F-A1C2-7D6E5F4A3B2C}
 AppName=XRplorer
-AppVersion=0.1.2
+AppVersion=0.1.3
 AppPublisher=XRplorer
 DefaultDirName={localappdata}\Programs\XRplorer
 DisableProgramGroupPage=yes
