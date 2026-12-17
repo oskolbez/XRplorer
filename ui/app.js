@@ -1348,7 +1348,7 @@
       }
       pane.focusIndex = -1;
       pane.anchorIndex = -1;
-      clearPreview();
+      if (!isPreviewEntryInVisiblePane(paneName)) clearPreview();
     }
     renderBreadcrumbs(path, paneName);
     if (paneName === state.activePane && document.activeElement !== elAddress)
@@ -1400,6 +1400,10 @@
         state.thumbQueue.clear();
         state.thumbRequested.clear();
         state.thumbFresh = true;
+        if (state.splitView) {
+          const otherPane = paneName === "left" ? "right" : "left";
+          if (state.panes[otherPane]?.vc) renderPane(otherPane);
+        }
         watchDirs();
         pushRecent(path);
         if (state.startupExpandTree !== false && state.treePathTracing !== false)
@@ -12732,6 +12736,28 @@
   }
 
   // ---------------------------------------------------------------- Preview
+  function isPreviewEntryInVisiblePane(navigatingPane = null) {
+    const entry = state.currentPreviewEntry;
+    if (!entry || !entry.path) return false;
+    const entryPath = entry.path.toLowerCase();
+    const entryDir = (parentPath(entry.path) || "").replace(/[\\/]+$/, "").toLowerCase();
+    const visiblePanes = state.splitView ? ["left", "right"] : [state.activePane];
+    for (const pName of visiblePanes) {
+      const t = activeTab(pName);
+      if (t && t.path) {
+        const tabDir = t.path.replace(/[\\/]+$/, "").toLowerCase();
+        if (tabDir === entryDir) return true;
+      }
+      if (pName !== navigatingPane) {
+        const pState = state.panes[pName];
+        if (pState && Array.isArray(pState.entries) && pState.entries.some((e) => e.path.toLowerCase() === entryPath)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   function clearPreview() {
     previewToken++;
     state.currentPreview = null;
@@ -15031,19 +15057,19 @@ visibleFiles=${JSON.stringify(files)}`;
       } else if (key === "Backspace") {
         e.preventDefault();
         goUp();
-      } else if (e.ctrlKey && lower === "z") {
+      } else if (e.ctrlKey && (lower === "z" || e.code === "KeyZ")) {
         e.preventDefault();
         undoAction(false);
-      } else if (e.ctrlKey && lower === "y") {
+      } else if (e.ctrlKey && (lower === "y" || e.code === "KeyY")) {
         e.preventDefault();
         undoAction(true);
-      } else if (e.ctrlKey && lower === "h") {
+      } else if (e.ctrlKey && (lower === "h" || e.code === "KeyH")) {
         e.preventDefault();
         setShowHidden(!state.showHidden);
-      } else if (e.ctrlKey && lower === "f") {
+      } else if (e.ctrlKey && (lower === "f" || e.code === "KeyF")) {
         e.preventDefault();
         elFilter.focus();
-      } else if (e.ctrlKey && lower === "a") {
+      } else if (e.ctrlKey && (lower === "a" || e.code === "KeyA")) {
         e.preventDefault();
         selectAll();
       } else if (e.ctrlKey && !e.shiftKey && !e.altKey && /^[0-7]$/.test(key)) {
