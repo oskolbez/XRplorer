@@ -1741,10 +1741,15 @@ fn handle_ipc(
                     );
                 }
             }
+            state.media.set_active_remux(Some(path));
             let media_url = state.media.file_url(path_str);
             let utf8_detect = req.args["utf8Detect"].as_bool().unwrap_or(true);
             let preview = inspect_file_opts(path, &media_url, utf8_detect);
             ok_resp(id, serde_json::to_value(preview).unwrap_or(Value::Null))
+        }
+        "cancel_remux" => {
+            state.media.set_active_remux(None);
+            ok_resp(id, json!({ "ok": true }))
         }
         "get_tags" => ok_resp(id, tags_snapshot(state)),
         "set_color" => {

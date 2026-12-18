@@ -3,6 +3,7 @@ use std::hash::{Hash, Hasher};
 use std::io::{Read, Seek, SeekFrom};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::UNIX_EPOCH;
 use tiny_http::{Header, Method, Response, Server, StatusCode};
@@ -121,6 +122,10 @@ impl MediaServer {
             token,
             allowed: self_allowed,
         })
+    }
+
+    pub fn set_active_remux(&self, path: Option<&Path>) {
+        set_active_remux(path);
     }
 
     pub fn file_url(&self, path: &str) -> String {
@@ -489,13 +494,67 @@ fn needs_ffmpeg_remux(path: &Path) -> bool {
     )
 }
 
+enum ActiveRemux {
+    Unrestricted,
+    Cancelled,
+    Path(String),
+}
+
+fn remux_gen_counter() -> &'static AtomicU64 {
+    static GEN: OnceLock<AtomicU64> = OnceLock::new();
+    GEN.get_or_init(|| AtomicU64::new(0))
+}
+
+fn remux_gen() -> u64 {
+    remux_gen_counter().load(Ordering::SeqCst)
+}
+
+fn active_remux_state() -> &'static Mutex<ActiveRemux> {
+    static STATE: OnceLock<Mutex<ActiveRemux>> = OnceLock::new();
+    STATE.get_or_init(|| Mutex::new(ActiveRemux::Unrestricted))
+}
+
+/// Sets the file currently allowed to run an ffmpeg remux/re-encode.
+/// Switching to another path (or `None`) cancels any in-flight ffmpeg
+/// process so stale previews do not waste CPU or block the remux queue.
+pub fn set_active_remux(path: Option<&Path>) {
+    let next = match path {
+        Some(p) => ActiveRemux::Path(normalized_path_key(p)),
+        None => ActiveRemux::Cancelled,
+    };
+    let mut guard = active_remux_state().lock().unwrap_or_else(|e| e.into_inner());
+    let changed = match (&*guard, &next) {
+        (ActiveRemux::Path(a), ActiveRemux::Path(b)) => a != b,
+        (ActiveRemux::Cancelled, ActiveRemux::Cancelled) => false,
+        _ => true,
+    };
+    if changed {
+        *guard = next;
+        remux_gen_counter().fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+fn is_remux_allowed(key: &str) -> bool {
+    let guard = active_remux_state().lock().unwrap_or_else(|e| e.into_inner());
+    match &*guard {
+        ActiveRemux::Unrestricted => true,
+        ActiveRemux::Cancelled => false,
+        ActiveRemux::Path(active) => active == key,
+    }
+}
+
 /// Remuxes containers WebView2 cannot seek in (mkv/avi/ts/...) into a cached
 /// MP4 next to the temp dir, so the HTTP range server can serve it with
-/// instant scrubbing. Returns `None` when ffmpeg is unavailable or fails.
+/// instant scrubbing. Returns `None` when ffmpeg is unavailable, fails, or
+/// is cancelled because the user moved on to another preview.
 fn ensure_remuxed(path: &Path) -> Option<PathBuf> {
     let out = remux_cache_path(path)?;
     if is_valid_mp4(&out) {
         return Some(out);
+    }
+    let key = normalized_path_key(path);
+    if !is_remux_allowed(&key) {
+        return None;
     }
 
     // Serialize remuxes: they are rare, and this prevents two requests for the
@@ -504,7 +563,11 @@ fn ensure_remuxed(path: &Path) -> Option<PathBuf> {
     if is_valid_mp4(&out) {
         return Some(out);
     }
-    remux_to_mp4(path, &out)
+    if !is_remux_allowed(&key) {
+        return None;
+    }
+    let gen = remux_gen();
+    remux_to_mp4(path, &out, gen)
 }
 
 fn remux_guard() -> &'static Mutex<()> {
@@ -547,8 +610,7 @@ fn is_valid_mp4(path: &Path) -> bool {
     file.read_exact(&mut head).is_ok() && &head[4..8] == b"ftyp"
 }
 
-fn remux_to_mp4(src: &Path, out: &Path) -> Option<PathBuf> {
-    use std::sync::atomic::{AtomicU64, Ordering};
+fn remux_to_mp4(src: &Path, out: &Path, gen: u64) -> Option<PathBuf> {
     static SEQ: AtomicU64 = AtomicU64::new(0);
     // Per-process unique temp name: two app instances must not race on
     // the same deterministic `.part.mp4` file.
@@ -564,13 +626,18 @@ fn remux_to_mp4(src: &Path, out: &Path) -> Option<PathBuf> {
     let _ = std::fs::remove_file(&tmp);
 
     // Fast path: stream copy (works for the vast majority of mkv/ts files).
-    if run_ffmpeg(src, &tmp, false) && is_valid_mp4(&tmp) {
+    if run_ffmpeg(src, &tmp, false, gen) && is_valid_mp4(&tmp) {
         return finalize_remux(&tmp, out);
     }
     let _ = std::fs::remove_file(&tmp);
 
-    // Slow path: re-encode codecs WebView2 cannot decode (e.g. old AVI files).
-    if run_ffmpeg(src, &tmp, true) && is_valid_mp4(&tmp) {
+    // Do not start the slow re-encode if the user already switched away.
+    if gen != remux_gen() {
+        return None;
+    }
+
+    // Slow path: re-encode codecs WebView2 cannot decode (e.g. old AVI/WMV files).
+    if run_ffmpeg(src, &tmp, true, gen) && is_valid_mp4(&tmp) {
         return finalize_remux(&tmp, out);
     }
     let _ = std::fs::remove_file(&tmp);
@@ -649,8 +716,11 @@ fn resolve_ffmpeg() -> PathBuf {
     PathBuf::from("ffmpeg")
 }
 
-fn run_ffmpeg(src: &Path, dst: &Path, reencode: bool) -> bool {
+fn run_ffmpeg(src: &Path, dst: &Path, reencode: bool, gen: u64) -> bool {
     use std::process::{Command, Stdio};
+    if gen != remux_gen() {
+        return false;
+    }
     let mut cmd = Command::new(resolve_ffmpeg());
     cmd.args(["-v", "error", "-y", "-i"]).arg(src);
     if reencode {
@@ -699,7 +769,7 @@ fn run_ffmpeg(src: &Path, dst: &Path, reencode: bool) -> bool {
         match child.try_wait() {
             Ok(Some(status)) => return status.success(),
             Ok(None) => {
-                if started.elapsed() > std::time::Duration::from_secs(600) {
+                if gen != remux_gen() || started.elapsed() > std::time::Duration::from_secs(600) {
                     let _ = child.kill();
                     let _ = child.wait();
                     return false;

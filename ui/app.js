@@ -12763,6 +12763,7 @@
     previewToken++;
     state.currentPreview = null;
     state.currentPreviewEntry = null;
+    invoke("cancel_remux").catch(() => {});
     elPreviewContent.innerHTML = `<div class="preview-empty">Выберите файл</div>`;
     elPreviewMeta.textContent = "";
   }
@@ -13102,6 +13103,21 @@
       video.addEventListener("volumechange", () =>
         localStorage.setItem("rx.volume", String(video.volume))
       );
+      const extLower = (entry?.extension || "").toLowerCase();
+      if (["ts", "mts", "m2ts", "avi", "wmv", "flv", "mkv"].includes(extLower)) {
+        const statusEl = document.createElement("div");
+        statusEl.className = "preview-empty";
+        statusEl.style.padding = "6px 10px";
+        statusEl.style.fontSize = "12px";
+        statusEl.textContent = "Подготовка видео для предпросмотра (ffmpeg)…";
+        const hideStatus = () => statusEl.remove();
+        video.addEventListener("loadeddata", hideStatus, { once: true });
+        video.addEventListener("canplay", hideStatus, { once: true });
+        video.addEventListener("error", () => {
+          statusEl.textContent = "Не удалось подготовить видео для предпросмотра";
+        }, { once: true });
+        elPreviewContent.appendChild(statusEl);
+      }
       elPreviewContent.appendChild(video);
     } else if (data.kind === "audio") {
       const audio = document.createElement("audio");
