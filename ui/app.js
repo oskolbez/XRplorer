@@ -13229,6 +13229,9 @@
   let holdGeneration = 0;
   let heldMedia = null;
   let previewWasPlaying = false;
+  let previewHoldStartedAt = 0;
+  let previewHoldStartTime = 0;
+  let suppressPreviewClick = false;
 
   function openOverlay(media) {
     invoke("preview_overlay", { on: true, media }).catch(() => {});
@@ -13275,14 +13278,23 @@
     if (!media) return;
     heldMedia = media;
     previewWasPlaying = media.tagName === "VIDEO" ? !media.paused : false;
+    previewHoldStartedAt = performance.now();
+    previewHoldStartTime = media.tagName === "VIDEO" ? media.currentTime || 0 : 0;
     const naturalW = media.tagName === "VIDEO" ? media.videoWidth : media.naturalWidth;
     const naturalH = media.tagName === "VIDEO" ? media.videoHeight : media.naturalHeight;
+    const anchorRect = elPreviewContent.getBoundingClientRect();
     const payload = {
       kind: media.tagName === "VIDEO" ? "video" : "image",
       url: media.currentSrc || media.src,
       time: media.currentTime || 0,
       volume: media.volume,
       muted: media.muted,
+      anchor: {
+        left: anchorRect.left,
+        top: anchorRect.top,
+        right: anchorRect.right,
+        bottom: anchorRect.bottom,
+      },
       topAlign: !!state.previewOverlayTopAlign,
       bg: state.previewOverlayBg || "darkgray",
       border: state.buBorder === true,
@@ -13297,6 +13309,8 @@
       ...fitMediaSize(naturalW, naturalH),
     };
     if (media.tagName === "VIDEO") media.pause();
+    media.style.visibility = "hidden";
+    suppressPreviewClick = true;
     openOverlay(payload);
     holdActive = true;
   }
@@ -13328,11 +13342,29 @@
 
   function closeFullscreen() {
     if (heldMedia) {
-      if (heldMedia.tagName === "VIDEO" && previewWasPlaying) heldMedia.play().catch(() => {});
+      heldMedia.style.visibility = "";
+      if (heldMedia.tagName === "VIDEO" && previewWasPlaying) {
+        const elapsed = Math.max(0, (performance.now() - previewHoldStartedAt) / 1000);
+        const rate = heldMedia.playbackRate || 1;
+        let nextTime = previewHoldStartTime + elapsed * rate;
+        const dur = heldMedia.duration;
+        if (Number.isFinite(dur) && dur > 0) {
+          nextTime = heldMedia.loop ? nextTime % dur : Math.min(dur, nextTime);
+        }
+        try {
+          heldMedia.currentTime = nextTime;
+        } catch (_) {}
+        heldMedia.play().catch(() => {});
+      }
       heldMedia = null;
     }
     closeOverlay();
     holdActive = false;
+    if (suppressPreviewClick) {
+      setTimeout(() => {
+        suppressPreviewClick = false;
+      }, 150);
+    }
   }
 
   function cancelHoldTimers() {
@@ -13350,6 +13382,17 @@
       holdMoveListener = null;
     }
   }
+
+  elPreviewContent.addEventListener(
+    "click",
+    (e) => {
+      if (!suppressPreviewClick) return;
+      suppressPreviewClick = false;
+      e.preventDefault();
+      e.stopPropagation();
+    },
+    true
+  );
 
   elPreviewContent.addEventListener("mousedown", (e) => {
     if (e.button !== 0 || !state.currentPreview) return;

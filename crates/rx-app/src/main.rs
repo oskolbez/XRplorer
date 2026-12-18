@@ -1110,11 +1110,36 @@ fn main() {
                         let mon_pos = monitor.position();
                         let w = ((css_w * scale).round() as u32).min(mon_size.width);
                         let h = ((css_h * scale).round() as u32).min(mon_size.height);
-                        let x = mon_pos.x + ((mon_size.width - w) / 2) as i32;
-                        let y = if media["topAlign"].as_bool().unwrap_or(false) && h >= mon_size.height {
-                            mon_pos.y
+                        let max_x = mon_pos.x + (mon_size.width.saturating_sub(w)) as i32;
+                        let max_y = mon_pos.y + (mon_size.height.saturating_sub(h)) as i32;
+                        let is_tall = h >= (mon_size.height as f64 * 0.72) as u32;
+                        let (x, y) = if !is_tall && media["anchor"].is_object() {
+                            let origin = window
+                                .inner_position()
+                                .unwrap_or(tao::dpi::PhysicalPosition::new(0, 0));
+                            let win_scale = window.scale_factor();
+                            let a_top = origin.y
+                                + (media["anchor"]["top"].as_f64().unwrap_or(0.0) * win_scale)
+                                    .round() as i32;
+                            let a_right = origin.x
+                                + (media["anchor"]["right"].as_f64().unwrap_or(0.0) * win_scale)
+                                    .round() as i32;
+                            let a_bottom = origin.y
+                                + (media["anchor"]["bottom"].as_f64().unwrap_or(0.0) * win_scale)
+                                    .round() as i32;
+                            let raw_x = a_right - w as i32;
+                            let raw_y = (a_top + a_bottom) / 2 - (h as i32 / 2);
+                            (raw_x.clamp(mon_pos.x, max_x), raw_y.clamp(mon_pos.y, max_y))
                         } else {
-                            mon_pos.y + ((mon_size.height - h) / 2) as i32
+                            let cx = mon_pos.x + ((mon_size.width - w) / 2) as i32;
+                            let cy = if media["topAlign"].as_bool().unwrap_or(false)
+                                && h >= mon_size.height
+                            {
+                                mon_pos.y
+                            } else {
+                                mon_pos.y + ((mon_size.height - h) / 2) as i32
+                            };
+                            (cx, cy)
                         };
                         overlay_window.set_outer_position(tao::dpi::PhysicalPosition::new(x, y));
                         overlay_window.set_inner_size(tao::dpi::PhysicalSize::new(w, h));
