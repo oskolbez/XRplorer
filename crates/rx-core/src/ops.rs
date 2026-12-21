@@ -1007,11 +1007,14 @@ fn move_single(src: &Path, dst: &Path) -> Result<()> {
     }
     match std::fs::rename(src, dst) {
         Ok(()) => Ok(()),
-        Err(_) => {
+        Err(e) if e.raw_os_error() == Some(17) || e.raw_os_error() == Some(18) => {
             // Cross-device fallback: copy + remove
             if src.is_dir() {
                 copy_dir_recursive(src, dst)?;
-                std::fs::remove_dir_all(src)?;
+                if let Err(rm_err) = std::fs::remove_dir_all(src) {
+                    let _ = std::fs::remove_dir_all(dst);
+                    return Err(format_move_io_err(src, rm_err));
+                }
             } else {
                 std::fs::copy(src, dst)?;
                 if !PRESERVE_PERMS.load(std::sync::atomic::Ordering::SeqCst) {
@@ -1021,10 +1024,14 @@ fn move_single(src: &Path, dst: &Path) -> Result<()> {
                         let _ = std::fs::set_permissions(dst, perms);
                     }
                 }
-                std::fs::remove_file(src)?;
+                if let Err(rm_err) = std::fs::remove_file(src) {
+                    let _ = std::fs::remove_file(dst);
+                    return Err(format_move_io_err(src, rm_err));
+                }
             }
             Ok(())
         }
+        Err(e) => Err(format_move_io_err(src, e)),
     }
 }
 
@@ -1289,6 +1296,25 @@ fn backup_note(backup: &Option<PathBuf>) -> String {
     }
 }
 
+fn format_move_io_err(path: &Path, err: std::io::Error) -> CoreError {
+    if matches!(err.raw_os_error(), Some(32) | Some(33)) {
+        // ERROR_SHARING_VIOLATION (32) / ERROR_LOCK_VIOLATION (33)
+        CoreError::InvalidPath(format!(
+            "Файл занят другой программой и не может быть перемещён: {}",
+            path.display()
+        ))
+    } else {
+        CoreError::from(err)
+    }
+}
+
+fn rollback_published(dst: &Path, backup: &Option<PathBuf>) {
+    let _ = std::fs::remove_file(dst);
+    if let Some(b) = backup {
+        let _ = std::fs::rename(b, dst);
+    }
+}
+
 /// Cross-device move fallback: staged copy + publish, then remove source.
 /// The displaced-old-destination backup is deleted only after the source
 /// has been removed successfully; if source removal fails, the backup is
@@ -1363,11 +1389,12 @@ fn move_via_staging(
             dispose_backup(&backup);
             Ok(())
         }
-        Err(e) => Err(CoreError::InvalidPath(format!(
-            "Copied to {} but could not remove the source file: {e}{}",
-            dst.display(),
-            backup_note(&backup)
-        ))),
+        Err(e) => {
+            // Roll back the destination copy so a locked source file is not
+            // silently left duplicated at the destination.
+            rollback_published(dst, &backup);
+            Err(format_move_io_err(src, e))
+        }
     }
 }
 
@@ -1552,7 +1579,7 @@ fn transfer_items(
                     }
                     result
                 }
-                Err(e) => Err(CoreError::from(e)),
+                Err(e) => Err(format_move_io_err(src, e)),
             }
         } else if src.is_dir() {
             let mut copied = 0u64;

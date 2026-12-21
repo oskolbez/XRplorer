@@ -4,7 +4,7 @@ use std::io::Cursor;
 use std::path::Path;
 
 pub fn is_raster_image(ext: &str) -> bool {
-    matches!(ext, "png" | "jpg" | "jpeg" | "webp" | "bmp" | "gif" | "ico")
+    matches!(ext, "png" | "jpg" | "jpeg" | "jfif" | "webp" | "bmp" | "gif" | "ico")
 }
 
 /// Reads only the image header to get its dimensions.

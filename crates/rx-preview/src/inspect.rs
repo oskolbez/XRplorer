@@ -59,7 +59,7 @@ pub fn inspect_file_opts(path: &Path, media_url: &str, utf8_detect: bool) -> Pre
         .unwrap_or_default();
 
     match ext.as_str() {
-        "png" | "jpg" | "jpeg" | "webp" | "bmp" | "gif" | "svg" | "ico" => PreviewData::Image {
+        "png" | "jpg" | "jpeg" | "jfif" | "webp" | "bmp" | "gif" | "svg" | "ico" => PreviewData::Image {
             url: media_url.to_string(),
         },
         "mp4" | "webm" | "mov" | "m4v" | "mkv" | "avi" | "ts" | "mts" | "m2ts" | "wmv" | "flv" => {

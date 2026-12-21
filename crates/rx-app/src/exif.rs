@@ -4,7 +4,7 @@ use std::path::Path;
 
 pub fn exif_date(path: &Path) -> Option<String> {
     let extension = path.extension()?.to_str()?.to_ascii_lowercase();
-    if !matches!(extension.as_str(), "jpg" | "jpeg" | "tif" | "tiff") {
+    if !matches!(extension.as_str(), "jpg" | "jpeg" | "jfif" | "tif" | "tiff") {
         return None;
     }
     use std::io::Read;

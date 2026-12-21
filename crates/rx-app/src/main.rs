@@ -1212,8 +1212,16 @@ fn main() {
                 let scale = window.scale_factor();
                 let px = origin.x.saturating_add((x * scale).round() as i32);
                 let py = origin.y.saturating_add((y * scale).round() as i32);
-                if shell_menu::show(hwnd, &paths, px, py, background) {
-                    let _ = webview.evaluate_script("window.__rxEvent(\"shell-rename\", {});");
+                match shell_menu::show(hwnd, &paths, px, py, background) {
+                    shell_menu::ShellMenuOutcome::None => {}
+                    shell_menu::ShellMenuOutcome::Rename => {
+                        let _ = webview.evaluate_script("window.__rxEvent(\"shell-rename\", {});");
+                    }
+                    shell_menu::ShellMenuOutcome::Created(created) => {
+                        let payload = json!({ "path": created.to_string_lossy() });
+                        let js = format!("window.__rxEvent(\"shell-created\", {payload});");
+                        let _ = webview.evaluate_script(&js);
+                    }
                 }
             }
             Event::UserEvent(UserEvent::DragOut { paths }) => {

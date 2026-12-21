@@ -438,7 +438,7 @@ fn guess_mime(path: &Path) -> String {
         "gif" => "image/gif".to_string(),
         "webp" => "image/webp".to_string(),
         "png" => "image/png".to_string(),
-        "jpg" | "jpeg" => "image/jpeg".to_string(),
+        "jpg" | "jpeg" | "jfif" => "image/jpeg".to_string(),
         _ => mime_guess::from_path(path)
             .first_or_octet_stream()
             .to_string(),

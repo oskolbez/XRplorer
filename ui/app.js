@@ -3924,6 +3924,7 @@
   }
 
   function scheduleHoverBox(entry, x, y) {
+    return;
     if (!entry || entry.isDir || entry.archive) return;
     if (hoverBoxPath === entry.path && (hoverBoxTimer || !$("hover-box").classList.contains("hidden"))) {
       return;
@@ -3937,7 +3938,7 @@
       const box = $("hover-box");
       const ext = (entry.extension || "").toLowerCase();
       let html = "";
-      if (["png", "jpg", "jpeg", "webp", "gif", "bmp", "svg", "ico"].includes(ext)) {
+      if (["png", "jpg", "jpeg", "jfif", "webp", "gif", "bmp", "svg", "ico"].includes(ext)) {
         const thumb = getValidThumb(entry);
         if (thumb) html = `<img src="${escapeHtml(thumb)}" alt="">`;
       }
@@ -5965,7 +5966,7 @@
   const DEFAULT_SMART_RULES = () => [
     { id: "books", name: "Книги", target: "Книги", extensions: ["fb2", "epub", "pdf", "mobi", "djvu"], enabled: true },
     { id: "video", name: "Видео", target: "Видео", extensions: ["mp4", "mkv", "avi", "mov", "webm", "wmv", "m4v", "ts"], enabled: true },
-    { id: "images", name: "Изображения", target: "Изображения", extensions: ["jpg", "jpeg", "png", "gif", "webp", "bmp", "svg", "ico"], enabled: true },
+    { id: "images", name: "Изображения", target: "Изображения", extensions: ["jpg", "jpeg", "jfif", "png", "gif", "webp", "bmp", "svg", "ico"], enabled: true },
     { id: "archives", name: "Архивы", target: "Архивы", extensions: ["zip", "7z", "rar", "tar", "gz", "bz2", "xz"], enabled: true },
   ];
 
@@ -6264,6 +6265,29 @@
     }
   }
 
+  let suppressAutoRefreshUntil = 0;
+
+  function removeDeletedLocally(paths) {
+    const removed = new Set(paths.map((p) => String(p).toLowerCase()));
+    for (const pName of ["left", "right"]) {
+      const pState = state.panes[pName];
+      if (!pState) continue;
+      if (Array.isArray(pState.entries)) {
+        pState.entries = pState.entries.filter((e) => !removed.has(e.path.toLowerCase()));
+      }
+      if (pState.selected) {
+        for (const s of [...pState.selected]) {
+          if (removed.has(s.toLowerCase())) pState.selected.delete(s);
+        }
+      }
+      pState.focusIndex = -1;
+      pState.anchorIndex = -1;
+      if (pState.vc) renderPane(pName);
+    }
+    updateStatusBar();
+    suppressAutoRefreshUntil = Date.now() + 1500;
+  }
+
   async function deleteSelected() {
     const paths = Array.from(activePaneState().selected);
     if (!paths.length) return;
@@ -6279,7 +6303,8 @@
       try {
         const res = await invoke("delete_permanent", { paths });
         reportOp(res, "Удалено");
-        refreshBothPanes(true);
+        if (!res?.errors?.length) removeDeletedLocally(paths);
+        else refreshBothPanes(true);
       } catch (err) {
         toast(err.message, "error");
       }
@@ -6295,7 +6320,8 @@
     try {
       const res = await invoke("delete_to_trash", { paths });
       reportOp(res, "В корзину");
-      refreshBothPanes(true);
+      if (!res?.errors?.length) removeDeletedLocally(paths);
+      else refreshBothPanes(true);
     } catch (err) {
       toast(err.message, "error");
     }
@@ -6582,14 +6608,54 @@
     return null;
   }
 
+  function focusAndRevealPath(paneName, targetPath) {
+    const pane = state.panes[paneName];
+    if (!pane || !pane.vc) return false;
+    const lower = targetPath.toLowerCase();
+    const idx = pane.vc.items.findIndex((x) => x.path.toLowerCase() === lower);
+    if (idx < 0) return false;
+    const exactPath = pane.vc.items[idx].path;
+    pane.selected.clear();
+    pane.selected.add(exactPath);
+    pane.focusIndex = idx;
+    pane.anchorIndex = idx;
+    const vc = pane.vc;
+    const view = vc.view;
+    const cols = vc.mode === "thumbs" ? vc.cols : 1;
+    const row = Math.floor(idx / cols);
+    const top = vc.rowTopByIndex ? vc.rowTopByIndex.get(idx) ?? 0 : row * vc.rowH;
+    const centerTop = Math.max(0, top - Math.max(0, (view.clientHeight - vc.headerH - vc.rowH) / 2));
+    view.scrollTop = centerTop;
+    renderPane(paneName);
+    view.dispatchEvent(new Event("scroll"));
+    updateStatusBar();
+    return true;
+  }
+
   function startInlineRename(path) {
     const found = state.renameUseDialog ? null : findRenderedItem(path);
     if (!found) {
-      modalPrompt("Переименовать", baseName(path)).then((newName) => {
+      modalPrompt("Переименовать", baseName(path)).then(async (newName) => {
         if (newName && newName !== baseName(path)) {
-          invoke("rename_item", { path, newName })
-            .then(() => refreshBothPanes(true))
-            .catch((err) => toast(err.message, "error"));
+          try {
+            await invoke("rename_item", { path, newName });
+            const newPath = path.replace(/[\\/][^\\/]*$/, "") + "\\" + newName;
+            const paneName = state.activePane;
+            const tab = activeTab(paneName);
+            if (tab) {
+              await navigatePane(paneName, tab.path, false, { resetScroll: false });
+              if (state.splitView) {
+                const otherPane = paneName === "left" ? "right" : "left";
+                const ot = activeTab(otherPane);
+                if (ot) navigatePane(otherPane, ot.path, false, { resetScroll: false });
+              }
+              focusAndRevealPath(paneName, newPath);
+            } else {
+              refreshBothPanes(true);
+            }
+          } catch (err) {
+            toast(err.message, "error");
+          }
         }
       });
       return;
@@ -6660,7 +6726,18 @@
           pane.selected = new Set([...pane.selected].map((p) => (p === path ? newPath : p)));
           renderPane(paneName);
         } else {
-          await refreshBothPanes(true);
+          const tab = activeTab(paneName);
+          if (tab) {
+            await navigatePane(paneName, tab.path, false, { resetScroll: false });
+            if (state.splitView) {
+              const otherPane = paneName === "left" ? "right" : "left";
+              const ot = activeTab(otherPane);
+              if (ot) navigatePane(otherPane, ot.path, false, { resetScroll: false });
+            }
+            focusAndRevealPath(paneName, newPath);
+          } else {
+            await refreshBothPanes(true);
+          }
         }
       } catch (err) {
         toast(err.message, "error");
@@ -6733,13 +6810,36 @@
   }
 
   async function newFolder() {
-    const tab = activeTab();
+    const paneName = state.activePane;
+    const pane = state.panes[paneName];
+    const tab = activeTab(paneName);
     if (!tab) return;
-    const name = await modalPrompt("Новая папка", "New Folder");
-    if (!name) return;
+    const existing = new Set((pane.entries || []).map((e) => (e.name || "").toLowerCase()));
+    const base = "Новая папка";
+    let name = base;
+    let n = 2;
+    while (existing.has(name.toLowerCase())) {
+      name = `${base} (${n++})`;
+    }
     try {
       await invoke("create_dir", { parent: tab.path, name });
-      refreshBothPanes(true);
+      const createdPath = tab.path.replace(/[\\/]+$/, "") + "\\" + name;
+      await navigatePane(paneName, tab.path, false, { resetScroll: false });
+      if (state.splitView) {
+        const otherPane = paneName === "left" ? "right" : "left";
+        const ot = activeTab(otherPane);
+        if (ot && ot.path.toLowerCase() === tab.path.toLowerCase()) {
+          navigatePane(otherPane, ot.path, false, { resetScroll: false });
+        }
+      }
+      if (focusAndRevealPath(paneName, createdPath)) {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            focusAndRevealPath(paneName, createdPath);
+            startInlineRename(createdPath);
+          });
+        });
+      }
     } catch (err) {
       toast(err.message, "error");
     }
@@ -7273,14 +7373,14 @@
   }
 
   async function handleDropInto(destDir, isCopy, e, explicitSources = null) {
-    const sources = explicitSources || extractDropPaths(e);
-    if (!sources.length) return;
+    const rawSources = explicitSources || extractDropPaths(e);
+    if (!rawSources.length) return;
     if (e && !e.ctrlKey && !e.shiftKey && !isCopy) {
       const driveOf = (p) => {
         const m = String(p).match(/^[a-zA-Z]:/);
         return m ? m[0].toLowerCase() : "\0";
       };
-      const sameDrive = driveOf(sources[0]) === driveOf(destDir);
+      const sameDrive = driveOf(rawSources[0]) === driveOf(destDir);
       const action = sameDrive
         ? state.dndSameDrive || "move"
         : state.dndDiffDrive || "copy";
@@ -7293,6 +7393,12 @@
         isCopy = ok;
       } else isCopy = false;
     }
+    const normDir = (p) => String(p || "").replace(/[\\/]+$/, "").toLowerCase();
+    const destNorm = normDir(destDir);
+    const sources = isCopy
+      ? rawSources
+      : rawSources.filter((src) => normDir(parentPath(src) || "") !== destNorm);
+    if (!sources.length) return;
     if (state.confirmDragDrop) {
       const ok = await modalConfirm(
         "Перетаскивание",
@@ -7800,6 +7906,7 @@
 
   function scheduleAutoRefresh() {
     if (state.autoRefresh === false) return;
+    if (Date.now() < suppressAutoRefreshUntil) return;
     if (!$("modal-backdrop").classList.contains("hidden")) return;
     if (autoRefreshTimer) clearTimeout(autoRefreshTimer);
     // If the user navigates while the debounce runs, the refresh must not
@@ -7848,12 +7955,16 @@
         return;
       }
       conflictModal(ev.conflicts || []).then((choice) => {
-        if (choice?.conflict) state._lastConflictAction = choice.conflict;
-        const action = !choice ? "skip" : choice.renameTo ? "keepBoth" : choice.conflict;
+        if (!choice) {
+          invoke("cancel_transfer").catch(() => {});
+          return;
+        }
+        if (choice.conflict) state._lastConflictAction = choice.conflict;
+        const action = choice.renameTo ? "keepBoth" : choice.conflict;
         invoke("resolve_conflict", {
           requestId: ev.requestId,
           conflict: action,
-          renameTo: choice?.renameTo || null,
+          renameTo: choice.renameTo || null,
         }).catch(() => {});
       });
       return;
@@ -7929,6 +8040,22 @@
 
   onEvent("refresh-all", () => refreshBothPanes(true));
   onEvent("shell-rename", () => renameSelected());
+  onEvent("shell-created", async (ev) => {
+    const createdPath = ev?.path;
+    if (!createdPath) return;
+    const paneName = state.activePane;
+    const tab = activeTab(paneName);
+    if (!tab) return;
+    await navigatePane(paneName, tab.path, false, { resetScroll: false });
+    if (focusAndRevealPath(paneName, createdPath)) {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          focusAndRevealPath(paneName, createdPath);
+          startInlineRename(createdPath);
+        });
+      });
+    }
+  });
   onEvent("agent-navigate", async (ev) => {
     try {
       if (ev?.fromSecondInstance && state.cliPathNewTab)
@@ -9028,7 +9155,7 @@
     const findHidden = $("find-hidden").checked;
     const includeSub = $("find-subfolders").checked;
     const typePresets = {
-      images: ["jpg", "jpeg", "png", "gif", "bmp", "webp", "ico", "svg"],
+      images: ["jpg", "jpeg", "jfif", "png", "gif", "bmp", "webp", "ico", "svg"],
       audio: ["mp3", "wav", "ogg", "flac", "m4a"],
       video: ["mp4", "mkv", "avi", "mov", "wmv", "webm", "m4v", "ts"],
       docs: ["txt", "md", "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt"],
@@ -12759,11 +12886,23 @@
     return false;
   }
 
+  function releasePreviewMedia() {
+    if (!elPreviewContent) return;
+    for (const m of elPreviewContent.querySelectorAll("video, audio")) {
+      try {
+        m.pause();
+        m.removeAttribute("src");
+        m.load();
+      } catch (_) {}
+    }
+  }
+
   function clearPreview() {
     previewToken++;
     state.currentPreview = null;
     state.currentPreviewEntry = null;
     invoke("cancel_remux").catch(() => {});
+    releasePreviewMedia();
     elPreviewContent.innerHTML = `<div class="preview-empty">Выберите файл</div>`;
     elPreviewMeta.textContent = "";
   }
@@ -12978,6 +13117,7 @@
   }
 
   function renderPreview(data, entry) {
+    releasePreviewMedia();
     elPreviewContent.innerHTML = "";
     if (
       data.kind === "text" &&
@@ -13605,6 +13745,7 @@
       const entry = vc.items[Number((card || iconHost).dataset.index)];
       if (!entry || entry.isDir) return;
       if (state.previewBlowUp === false) return;
+      if (state.showPreview !== false) return;
       if (e.button === 2) state._suppressCtxMenuUntil = Date.now() + 500;
       cancelHoldTimers();
       const originX = e.clientX;

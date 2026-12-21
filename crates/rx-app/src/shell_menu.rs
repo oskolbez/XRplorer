@@ -169,20 +169,51 @@ unsafe extern "system" fn menu_subclass_proc(
     }
 }
 
+pub enum ShellMenuOutcome {
+    None,
+    Rename,
+    Created(PathBuf),
+}
+
+fn list_entry_names(dir: &Path) -> std::collections::HashSet<String> {
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return std::collections::HashSet::new();
+    };
+    rd.filter_map(|e| e.ok())
+        .map(|e| e.file_name().to_string_lossy().to_lowercase())
+        .collect()
+}
+
+fn find_single_new_entry(dir: &Path, before: &std::collections::HashSet<String>) -> Option<PathBuf> {
+    let rd = std::fs::read_dir(dir).ok()?;
+    let mut created: Vec<PathBuf> = Vec::new();
+    for entry in rd.flatten() {
+        let name = entry.file_name().to_string_lossy().to_lowercase();
+        if !before.contains(&name) {
+            created.push(entry.path());
+            if created.len() > 1 {
+                return None;
+            }
+        }
+    }
+    created.into_iter().next()
+}
+
 /// Shows the shell menu for `paths` at screen coordinates (`x`, `y`).
 /// When `background` is true, `paths[0]` is the folder whose background menu
-/// is requested. Returns `true` if the user chose the shell "rename" verb
-/// (which the host UI handles with inline rename).
-pub fn show(hwnd: HWND, paths: &[PathBuf], x: i32, y: i32, background: bool) -> bool {
+/// is requested. Returns `ShellMenuOutcome::Rename` when the user chose the
+/// shell "rename" verb, or `Created(path)` when a background menu action
+/// created a single new item (e.g. New → Folder).
+pub fn show(hwnd: HWND, paths: &[PathBuf], x: i32, y: i32, background: bool) -> ShellMenuOutcome {
     let hr = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
     let _guard = hr.is_ok().then_some(ComGuard);
 
     let Ok(menu) = (unsafe { CreatePopupMenu() }) else {
-        return false;
+        return ShellMenuOutcome::None;
     };
 
     let mut pidls_to_free: Vec<*mut ITEMIDLIST> = Vec::new();
-    let mut wants_rename = false;
+    let mut outcome = ShellMenuOutcome::None;
     let result = catch_unwind(AssertUnwindSafe(|| {
         let ctx = if background {
             paths
@@ -248,7 +279,15 @@ pub fn show(hwnd: HWND, paths: &[PathBuf], x: i32, y: i32, background: bool) -> 
                 let command = command.0 as u32;
                 if command != 0 {
                     if !background && is_rename_verb(&ctx, command) {
-                        wants_rename = true;
+                        outcome = ShellMenuOutcome::Rename;
+                    } else if background {
+                        let before = paths.first().map(|d| list_entry_names(d));
+                        invoke(&ctx, hwnd, command);
+                        if let (Some(dir), Some(before_set)) = (paths.first(), before.as_ref()) {
+                            if let Some(created) = find_single_new_entry(dir, before_set) {
+                                outcome = ShellMenuOutcome::Created(created);
+                            }
+                        }
                     } else {
                         invoke(&ctx, hwnd, command);
                     }
@@ -266,7 +305,7 @@ pub fn show(hwnd: HWND, paths: &[PathBuf], x: i32, y: i32, background: bool) -> 
         #[cfg(debug_assertions)]
         eprintln!("[rx] shell context menu panicked");
     }
-    wants_rename
+    outcome
 }
 
 fn is_rename_verb(ctx: &IContextMenu, command: u32) -> bool {
