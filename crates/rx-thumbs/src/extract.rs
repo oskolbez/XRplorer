@@ -56,7 +56,7 @@ fn extract_with_image_crate(path: &Path, px: u32, high_quality: bool) -> Result<
     // force a huge allocation just to produce a thumbnail.
     if let Some((w, h)) = image_dimensions(path) {
         let pixels = (w as u64).saturating_mul(h as u64);
-        if pixels > 100_000_000 || w > 32_768 || h > 32_768 {
+        if pixels > 100_000_000 || w > 65_536 || h > 65_536 {
             return Err(format!("image too large: {w}x{h}"));
         }
     }
@@ -65,15 +65,23 @@ fn extract_with_image_crate(path: &Path, px: u32, high_quality: bool) -> Result<
         .with_guessed_format()
         .map_err(|e| e.to_string())?;
     let mut limits = image::Limits::default();
-    limits.max_image_width = Some(32_768);
-    limits.max_image_height = Some(32_768);
-    limits.max_alloc = Some(256 * 1024 * 1024);
+    limits.max_image_width = Some(65_536);
+    limits.max_image_height = Some(65_536);
+    limits.max_alloc = Some(512 * 1024 * 1024);
     reader.limits(limits);
     let img = reader.decode().map_err(|e| e.to_string())?;
-    let thumb = if high_quality {
-        img.resize(px, px, FilterType::Lanczos3)
+    // For ultra-tall strips (webtoons/manhwa), crop the top section instead
+    // of squashing the whole strip down to a thin unreadable sliver.
+    let source = if img.height() > img.width().saturating_mul(3) && img.width() > 0 {
+        let crop_h = img.width().saturating_mul(3).saturating_div(2).min(img.height());
+        img.crop_imm(0, 0, img.width(), crop_h)
     } else {
-        img.thumbnail(px, px)
+        img
+    };
+    let thumb = if high_quality {
+        source.resize(px, px, FilterType::Lanczos3)
+    } else {
+        source.thumbnail(px, px)
     };
     let mut out = Cursor::new(Vec::new());
     let has_alpha = matches!(

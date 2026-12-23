@@ -80,23 +80,42 @@ window.showMedia=(m)=>{
     setTimeout(ready,900);
   }
   if(m.kind==='audio'){el.controls=true;el.autoplay=true;el.loop=m.loop!==false;el.addEventListener('canplay',ready);el.addEventListener('error',ready);setTimeout(ready,900);}
-  if(m.fitWidthOnly){el.style.width='100%';el.style.height='auto';el.style.maxHeight='100%';}
-  else if(m.shrinkToFit&&m.width&&m.height){el.style.width=Math.min(m.width,innerWidth)+'px';el.style.height='auto';el.style.maxWidth='100%';el.style.maxHeight='100%';}
+  if(m.tallStrip){
+    wrap.style.display='block';
+    wrap.style.overflowY='auto';
+    wrap.style.overflowX='hidden';
+    wrap.scrollTop=0;
+    el.style.display='block';
+    el.style.width='100%';
+    el.style.height='auto';
+    el.style.maxWidth='100%';
+    el.style.maxHeight='none';
+    el.style.objectFit='initial';
+    el.style.transform='';
+    window.onmousemove=null;
+  } else {
+    wrap.style.display='flex';
+    wrap.style.overflowY='hidden';
+    wrap.style.overflowX='hidden';
+    if(m.fitWidthOnly){el.style.width='100%';el.style.height='auto';el.style.maxHeight='100%';}
+    else if(m.shrinkToFit&&m.width&&m.height){el.style.width=Math.min(m.width,innerWidth)+'px';el.style.height='auto';el.style.maxWidth='100%';el.style.maxHeight='100%';}
+    if(m.movement==='loupe'){
+      let loupeEl=el;
+      window.onmousemove=(ev)=>{if(!loupeEl)return;const dx=(ev.clientX-innerWidth/2)*0.25,dy=(ev.clientY-innerHeight/2)*0.25;loupeEl.style.transform='translate('+dx+'px,'+dy+'px)';};
+    }
+    if(m.panning){
+      let drag=null;
+      el.onmousedown=(ev)=>{drag={x:ev.clientX,y:ev.clientY};ev.preventDefault();};
+      window.onmousemove=(ev)=>{if(!drag)return;el.style.transform='translate('+(ev.clientX-drag.x)+'px,'+(ev.clientY-drag.y)+'px)';};
+      window.onmouseup=()=>{drag=null;};
+    }
+  }
   if(m.border){el.style.boxShadow='0 0 0 2px #fff, 0 8px 32px rgba(0,0,0,.6)';}
   const st=document.getElementById('status');
   if(m.statusBar){try{st.textContent=decodeURIComponent((m.url||'').split('/').pop()||'');}catch(_){st.textContent=m.url||'';}st.style.display='block';}else{st.style.display='none';}
-  if(m.movement==='loupe'){
-    let loupeEl=el;
-    window.onmousemove=(ev)=>{if(!loupeEl)return;const dx=(ev.clientX-innerWidth/2)*0.25,dy=(ev.clientY-innerHeight/2)*0.25;loupeEl.style.transform='translate('+dx+'px,'+dy+'px)';};
-  }
-  if(m.panning){
-    let drag=null;
-    el.onmousedown=(ev)=>{drag={x:ev.clientX,y:ev.clientY};ev.preventDefault();};
-    window.onmousemove=(ev)=>{if(!drag)return;el.style.transform='translate('+(ev.clientX-drag.x)+'px,'+(ev.clientY-drag.y)+'px)';};
-    window.onmouseup=()=>{drag=null;};
-  }
   wrap.appendChild(el);
 };
+window.scrollOverlay=(dy)=>{const wrap=document.getElementById('wrap');if(wrap)wrap.scrollTop=Math.max(0,wrap.scrollTop+(Number(dy)||0));};
 window.hideMedia=()=>{ if(el&&el.tagName==='VIDEO'){try{el.pause()}catch(_){}} document.getElementById('wrap').innerHTML=''; el=null; };
 </script></body></html>"#;
 
@@ -106,6 +125,7 @@ enum UserEvent {
     Exit,
     WindowState(String),
     Overlay(Option<Value>),
+    OverlayScroll(f64),
     ShellMenu {
         paths: Vec<PathBuf>,
         x: f64,
@@ -1170,6 +1190,13 @@ fn main() {
                     overlay_window.set_always_on_top(true);
                     overlay_window.set_visible(true);
                     overlay_just_shown = true;
+                }
+            }
+            Event::UserEvent(UserEvent::OverlayScroll(dy)) => {
+                if dy.is_finite() {
+                    let clamped = dy.clamp(-5000.0, 5000.0);
+                    let script = format!("window.scrollOverlay && window.scrollOverlay({clamped});");
+                    let _ = overlay_webview.evaluate_script(&script);
                 }
             }
             Event::UserEvent(UserEvent::OpenWith { path }) => {
@@ -2268,6 +2295,11 @@ fn handle_ipc(
         "drag_out" => {
             let paths = parse_paths(&req.args["paths"]);
             let _ = proxy.send_event(UserEvent::DragOut { paths });
+            ok_resp(id, json!({}))
+        }
+        "overlay_scroll" => {
+            let dy = req.args["deltaY"].as_f64().unwrap_or(0.0);
+            let _ = proxy.send_event(UserEvent::OverlayScroll(dy));
             ok_resp(id, json!({}))
         }
         "enqueue_transfer" => {

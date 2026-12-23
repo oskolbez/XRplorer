@@ -70,8 +70,10 @@
     if (!destDir) {
       const itemEl = el && el.closest ? el.closest("[data-index]") : null;
       if (itemEl) {
-        for (const paneName of ["left", "right"]) {
-          const vc = state.panes[paneName].vc;
+        const hostPane = itemEl.closest(".file-pane")?.dataset.pane;
+        const candidates = hostPane ? [hostPane] : ["left", "right"];
+        for (const paneName of candidates) {
+          const vc = state.panes[paneName]?.vc;
           if (!vc) continue;
           const entry = vc.items[Number(itemEl.dataset.index)];
           if (entry) {
@@ -88,7 +90,11 @@
     }
     if (!destDir) destDir = activeTab()?.path || "";
     if (!destDir) return;
-    transferWithConflicts("copy", paths, destDir);
+    const normDir = (p) => String(p || "").replace(/[\\/]+$/, "").toLowerCase();
+    const destNorm = normDir(destDir);
+    const filtered = paths.filter((p) => normDir(parentPath(p) || "") !== destNorm);
+    if (!filtered.length) return;
+    transferWithConflicts("copy", filtered, destDir);
   };
 
   function escapeHtml(str) {
@@ -1305,6 +1311,10 @@
 
     const previousPath = tab ? tab.path : null;
     const isNewDir = forceNewDir || !tab || tab.path !== path;
+    const navView = $(`view-${paneName}`);
+    if (isNewDir && previousPath && navView) {
+      rememberFolderScroll(previousPath, navView.scrollTop);
+    }
 
     // Per-folder view memory: remember how the folder we leave looked, and
     // restore the settings of the folder we enter (before listing, so the
@@ -1389,8 +1399,16 @@
         pane.branchToken++;
       }
       const view = $(`view-${paneName}`);
-      if (isNewDir || opts.resetScroll) view.scrollTop = 0;
+      const targetScroll = opts.resetScroll
+        ? 0
+        : isNewDir
+          ? getFolderScroll(path)
+          : view.scrollTop;
       renderPane(paneName);
+      if (view.scrollTop !== targetScroll) {
+        view.scrollTop = targetScroll;
+        renderWindow(paneName, true);
+      }
       updateStatusBar();
       syncUiState();
       scheduleSaveSession();
@@ -2947,13 +2965,34 @@
     span.appendChild(document.createTextNode(text.slice(idx + needle.length)));
   }
 
-  const CLIENT_SORT_FIELDS = new Set(["label", "tags", "created", "fullpath", "attributes"]);
+  const recentMovedMap = new Map();
+  function markRecentlyMoved(sources, destDir) {
+    if (!Array.isArray(sources) || !destDir) return;
+    const base = String(destDir).replace(/[\\/]+$/, "");
+    const now = Date.now();
+    for (const src of sources) {
+      const name = baseName(src);
+      if (!name) continue;
+      const dst = (base + "\\" + name).toLowerCase();
+      recentMovedMap.delete(dst);
+      recentMovedMap.set(dst, now);
+    }
+    while (recentMovedMap.size > 2000) {
+      const oldest = recentMovedMap.keys().next().value;
+      if (oldest === undefined) break;
+      recentMovedMap.delete(oldest);
+    }
+  }
+
+  const CLIENT_SORT_FIELDS = new Set(["label", "tags", "created", "fullpath", "attributes", "recent"]);
   const BACKEND_SORT_FIELDS = new Set(["name", "size", "modified", "extension"]);
 
   function clientSortKey(entry, field) {
     switch (field) {
       case "created":
         return entry.createdMs || 0;
+      case "recent":
+        return recentMovedMap.get(entry.path.toLowerCase()) || entry.modifiedMs || 0;
       case "fullpath":
         return entry.path.toLowerCase();
       case "attributes":
@@ -6550,7 +6589,9 @@
           conflict,
           renameTo,
         });
+        markRecentlyMoved(sources, destDir);
         reportOp(res, mode === "copy" ? "Копирование" : "Перемещение");
+        suppressAutoRefreshUntil = Date.now() + 1500;
         refreshBothPanes(true);
         return { done: true };
       } catch (err) {
@@ -6566,6 +6607,7 @@
         conflict,
         renameTo,
       });
+      markRecentlyMoved(sources, destDir);
       const driveLetter = (p) => {
         const m = String(p).match(/^[a-zA-Z]:/);
         return m ? m[0].toLowerCase() : "\0";
@@ -7788,6 +7830,22 @@
 
   let skipNextFolderViewCapture = false;
 
+  const folderScrollMemory = new Map();
+  function rememberFolderScroll(path, scrollTop) {
+    if (!path) return;
+    if (folderScrollMemory.size > 2000) {
+      const oldest = folderScrollMemory.keys().next().value;
+      if (oldest !== undefined) folderScrollMemory.delete(oldest);
+    }
+    const key = folderKey(path);
+    folderScrollMemory.delete(key);
+    folderScrollMemory.set(key, Math.max(0, Number(scrollTop) || 0));
+  }
+  function getFolderScroll(path) {
+    if (!path) return 0;
+    return folderScrollMemory.get(folderKey(path)) || 0;
+  }
+
   function captureFolderView(path) {
     if (state.listStylesGlobal) return;
     if (skipNextFolderViewCapture) {
@@ -8034,6 +8092,7 @@
       } else if (ev.kind === "failed") {
         toast(ev.error || "Операция не удалась", "error", 4000);
       }
+      suppressAutoRefreshUntil = Date.now() + 1500;
       refreshBothPanes(true);
     }
   });
@@ -12770,6 +12829,89 @@
         action: pasteClipboard,
       },
       { label: "Обновить", shortcut: "F5", action: () => refreshBothPanes(false) },
+      {
+        label: "Сортировка…",
+        action: () => {
+          const sortFields = [
+            ["name", "По имени"],
+            ["extension", "По типу"],
+            ["size", "По размеру"],
+            ["modified", "По дате изменения"],
+            ["created", "По дате создания"],
+            ["recent", "По недавнему переносу"],
+            ["label", "По метке"],
+            ["tags", "По тегам"],
+          ];
+          const applySort = (field, order) => {
+            state.sortField = field;
+            if (order) state.sortOrder = order;
+            else if (field === "recent" || field === "modified" || field === "created" || field === "size") {
+              state.sortOrder = "desc";
+            } else {
+              state.sortOrder = "asc";
+            }
+            if (BACKEND_SORT_FIELDS.has(field)) refreshBothPanes(true);
+            else {
+              renderPane("left");
+              if (state.splitView) renderPane("right");
+            }
+            scheduleSaveSession();
+          };
+          const sortItems = sortFields.map(([id, label]) => ({
+            label: (state.sortField === id ? "✓ " : "   ") + label,
+            action: () => applySort(id),
+          }));
+          sortItems.push(
+            { sep: true },
+            {
+              label: (state.sortOrder === "asc" ? "✓ " : "   ") + "По возрастанию",
+              action: () => applySort(state.sortField, "asc"),
+            },
+            {
+              label: (state.sortOrder === "desc" ? "✓ " : "   ") + "По убыванию",
+              action: () => applySort(state.sortField, "desc"),
+            },
+            { sep: true },
+            {
+              label: (state.foldersFirst !== false ? "✓ " : "   ") + "Папки сверху",
+              action: () => {
+                state.foldersFirst = state.foldersFirst === false;
+                refreshBothPanes(true);
+                scheduleSaveSession();
+              },
+            }
+          );
+          setTimeout(() => renderContextMenu(sortItems, x, y), 0);
+        },
+      },
+      {
+        label: "Группировка…",
+        action: () => {
+          const groupOptions = [
+            ["none", "Без группировки"],
+            ["type", "По типу"],
+            ["name", "По имени"],
+            ["date", "По дате"],
+            ["size", "По размеру"],
+            ["label", "По метке"],
+          ];
+          const currentGroup = state.detailsGroupBy || "none";
+          const groupItems = groupOptions.map(([id, label]) => ({
+            label: (currentGroup === id ? "✓ " : "   ") + label,
+            action: () => {
+              state.detailsGroupBy = id;
+              if (id !== "none" && state.viewMode !== "details") {
+                setViewMode("details");
+              } else {
+                renderPane("left");
+                if (state.splitView) renderPane("right");
+              }
+              scheduleSaveSession();
+            },
+          }));
+          setTimeout(() => renderContextMenu(groupItems, x, y), 0);
+        },
+      },
       { label: "Найти дубликаты в папке", action: () => findDuplicates(paneName) },
       { label: "Сбросить вид этой папки", action: () => resetFolderView(tab?.path) },
       { label: "Сохранить список в CSV...", action: exportListingCsv },
@@ -13162,13 +13304,28 @@
       img.onload = () => {
         if (state.currentPreviewEntry === entry) {
           elPreviewMeta.textContent = `${entry.name} • ${formatBytes(entry.size)} • ${img.naturalWidth}×${img.naturalHeight}`;
+          if (img.naturalWidth > 0 && img.naturalHeight > img.naturalWidth * 3) {
+            wrap.style.display = "block";
+            wrap.style.overflowY = "auto";
+            wrap.style.overflowX = "hidden";
+            img.style.display = "block";
+            img.style.width = "100%";
+            img.style.height = "auto";
+            img.style.maxHeight = "none";
+            img.style.maxWidth = "100%";
+            img.style.transform = "";
+            zoom = 1;
+            rotation = 0;
+            wrap.scrollTop = 0;
+          }
         }
       };
 
       let zoom = 1;
       let rotation = 0;
       const apply = () => {
-        img.style.transform = `scale(${zoom}) rotate(${rotation}deg)`;
+        if (zoom === 1 && rotation === 0) img.style.transform = "";
+        else img.style.transform = `scale(${zoom}) rotate(${rotation}deg)`;
       };
       const controls = document.createElement("div");
       controls.className = "preview-image-controls";
@@ -13202,6 +13359,7 @@
       wrap.addEventListener(
         "wheel",
         (e) => {
+          if (!e.ctrlKey) return;
           e.preventDefault();
           zoom = clamp(zoom * (e.deltaY < 0 ? 1.15 : 0.87), 0.1, 8);
           apply();
@@ -13385,6 +13543,15 @@
     const maxW = window.screen.width || 1920;
     const maxH = window.screen.height || 1080;
     if (!width || !height) return { width: 640, height: 480 };
+    // Ultra-tall strips (webtoons/manhwa): fit width cleanly and scroll
+    // vertically from the top instead of squashing to a thin sliver.
+    if (height > width * 3) {
+      return {
+        width: Math.max(80, Math.round(Math.min(width, maxW * 0.9))),
+        height: maxH,
+        tallStrip: true,
+      };
+    }
     const scale =
       state.previewOverlayZoomFit === false
         ? Math.min(1, maxW / width, maxH / height)
@@ -13557,6 +13724,16 @@
       openFullscreenFromPreview();
     }, state.previewHoldMs || 180);
   });
+
+  window.addEventListener(
+    "wheel",
+    (e) => {
+      if (!holdActive) return;
+      e.preventDefault();
+      invoke("overlay_scroll", { deltaY: e.deltaY }).catch(() => {});
+    },
+    { passive: false, capture: true }
+  );
 
   window.addEventListener("mouseup", () => {
     cancelHoldTimers();

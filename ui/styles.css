@@ -755,11 +755,13 @@ html, body {
   display: flex;
   align-items: flex-end;
   gap: 2px;
-  height: 26px;
+  min-height: 26px;
+  flex-shrink: 0;
   padding: 2px 4px 0 4px;
   background: var(--bg-dark);
   border-bottom: 1px solid var(--border);
   overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .tab {
