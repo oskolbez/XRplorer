@@ -14063,18 +14063,18 @@
 
       if (!entry) {
         if (e.shiftKey) {
-          showBackgroundMenu(e.clientX, e.clientY, paneName);
+          const tab = activeTab(paneName);
+          if (tab) {
+            invoke("shell_context_menu", {
+              paths: [tab.path],
+              x: e.clientX,
+              y: e.clientY,
+              background: true,
+            });
+          }
           return;
         }
-        const tab = activeTab(paneName);
-        if (tab) {
-          invoke("shell_context_menu", {
-            paths: [tab.path],
-            x: e.clientX,
-            y: e.clientY,
-            background: true,
-          });
-        }
+        showBackgroundMenu(e.clientX, e.clientY, paneName);
         return;
       }
 
