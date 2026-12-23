@@ -1382,6 +1382,7 @@
       pane.entries = res.entries;
       pane.freeBytes = res.freeBytes;
       pane.totalBytes = res.totalBytes;
+      if (!isNewDir) prunePaneSelection(paneName);
       if (isNewDir) {
         // Clear transient result sets BEFORE the first render of the new
         // folder, or stale search/branch results flash under its path.
@@ -2345,11 +2346,38 @@
     pane.duplicatesMode = false;
   }
 
+  function prunePaneSelection(paneName) {
+    const pane = state.panes[paneName];
+    if (!pane || !pane.selected || !pane.selected.size) return;
+    if (
+      pane.searchEntries ||
+      pane.contentEntries ||
+      pane.branchEntries ||
+      pane.paperEntries ||
+      pane.duplicatesMode ||
+      pane.archive
+    )
+      return;
+    const live = new Set(pane.entries.map((e) => e.path.toLowerCase()));
+    let changed = false;
+    for (const p of [...pane.selected]) {
+      if (!live.has(p.toLowerCase())) {
+        pane.selected.delete(p);
+        changed = true;
+      }
+    }
+    if (changed && !pane.selected.size) {
+      pane.focusIndex = -1;
+      pane.anchorIndex = -1;
+    }
+  }
+
   function applyTabViewState(paneName) {
     const pane = state.panes[paneName];
     const tab = pane.tabs.find((t) => t.id === pane.activeTabId);
     const viewState = tab?.viewState;
     pane.selected = new Set(viewState?.selection || []);
+    prunePaneSelection(paneName);
     pane.focusIndex = Number.isFinite(viewState?.focusIndex) ? viewState.focusIndex : -1;
     pane.anchorIndex = Number.isFinite(viewState?.anchorIndex) ? viewState.anchorIndex : -1;
     if (viewState && typeof viewState.scrollTop === "number") {
